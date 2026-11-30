@@ -27,7 +27,14 @@ jobs:
         uses: googleapis/release-please-action@v4
         with:
           token: ${{ secrets.MY_RELEASE_PLEASE_TOKEN }}
-          release-type: python
+          # Sin `release-type`: si está seteado, la acción arma el manifest con
+          # Manifest.fromConfig y **ignora** los archivos de configuración. Sin
+          # él, lee release-please-config.json, donde `docs` y `ci` quedan
+          # ocultos y por lo tanto no abren release (el changelog de un release
+          # sólo sincronizaba espejos y no debía publicar versión).
+          config-file: release-please-config.json
+          # Ancla la versión actual: es de donde sale el próximo número.
+          manifest-file: .release-please-manifest.json
 
   release-zip:
     needs: release-please
