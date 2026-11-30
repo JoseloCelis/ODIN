@@ -45,6 +45,8 @@ Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token 
 
 Siete boards de 1440×900: `01 System Design Tokens` · `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline` · `05 Pipeline Workflow` · `06 Interactive Viewer` · `07 Operador Compacto`.
 
+Penpot es la fuente visual y manda la numeración. Los HTML locales son espejos estáticos de los boards `03`–`07`; los boards `01` y `02` viven sólo en Penpot, porque un HTML estático de tokens o de dashboard duplicaba la biblioteca y se desactualizaba en silencio.
+
 ## Verificación
 
 El export PNG es determinista: dos exports seguidos del mismo board dan los mismos bytes. Longitudes de referencia (base64): `01` 133100 · `02` 89904 · `03` 75272 · `04` 91288 · `05` 123808 · `06` 110492 · `07` 112736.

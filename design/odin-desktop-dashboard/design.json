@@ -1,47 +1,45 @@
 {
   "title": "ODIN Desktop Dashboard",
   "brief": "Interfaz de control y visualización para el pipeline de detección de bordes y medición geométrica ODIN (Otsu + Directional + Intensity + Non-Maximum Suppression). System design basado en GTK4 + Libadwaita con tokens coherentes con design/system.md.",
+  "source": "Penpot · Desktop Dashboard · Page 1 — 7 boards de 1440×900 sobre grilla 1540×1000",
   "feature": null,
+  "boardsWithoutLocalHTML": [
+    "01-system-tokens",
+    "02-dashboard-principal"
+  ],
   "artboards": [
     {
-      "file": "01-pipeline-workflow.html",
-      "title": "Pipeline Workflow",
-      "tradeoff": "Secuencial y detallado; ideal para depuración de etapas",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "file": "02-interactive-viewer.html",
-      "title": "Interactive Viewer",
-      "tradeoff": "Enfoque en visualización e inspección directa; lienzo principal amplio",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "file": "03-compact-operator.html",
-      "title": "Compact Operator",
-      "tradeoff": "Optimizado para métricas rápidas y lotes; paneles colapsables",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "file": "04-system-tokens.html",
-      "title": "System Design Tokens",
-      "tradeoff": "Tokens únicos y coherentes con GTK4/Libadwaita; base del sistema sin componentes complejos",
-      "width": 1440,
-      "height": 900
-    },
-    {
-      "file": "05-recorte-interactivo.html",
+      "file": "03-recorte-interactivo.html",
       "title": "Recorte Interactivo",
       "tradeoff": "Flujo de selección de área con rectángulo de arrastre; área de visualización principal con controles de recorte",
       "width": 1440,
       "height": 900
     },
     {
-      "file": "06-resultados-pipeline.html",
+      "file": "04-resultados-pipeline.html",
       "title": "Resultados del Pipeline (8 Etapas)",
       "tradeoff": "Grid 2×4 de tarjetas de resultados; comparación visual de cada etapa del pipeline de 9 etapas",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "05-pipeline-workflow.html",
+      "title": "Pipeline Workflow (9 Etapas)",
+      "tradeoff": "Secuencial y detallado; ideal para depuración de etapas",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "06-interactive-viewer.html",
+      "title": "Interactive Viewer (Inspección)",
+      "tradeoff": "Enfoque en visualización e inspección directa; lienzo principal amplio",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "07-operador-compacto.html",
+      "title": "Operador Compacto",
+      "tradeoff": "Optimizado para métricas rápidas y lotes; paneles colapsables",
       "width": 1440,
       "height": 900
     }
