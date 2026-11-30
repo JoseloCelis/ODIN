@@ -1,8 +1,6 @@
 {
   "title": "ODIN Desktop Dashboard",
   "brief": "Interfaz de control y visualización para el pipeline de detección de bordes y medición geométrica ODIN (Otsu + Directional + Intensity + Non-Maximum Suppression). System design basado en GTK4 + Libadwaita con tokens coherentes con design/system.md.",
-  "source": "Penpot · Desktop Dashboard · Page 1 — 7 boards de 1440×900 sobre grilla 1540×1000; el orden y la numeración de los artboards son los de Penpot",
-  "feature": null,
   "artboards": [
     {
       "file": "01-system-tokens.html",

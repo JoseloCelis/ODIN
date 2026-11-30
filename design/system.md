@@ -8,7 +8,7 @@ Token set activo: `ODIN System` — 59 tokens en 8 tipos.
 ## Tipografía
 
 - Familia: **Source Sans Pro**. En la Plugin API el id interno es `sourcesanspro`; el nombre con espacios (`'Source Sans Pro'`) es rechazado.
-- La familia **no viene instalada**: `design/fonts/` trae `SourceSansPro-Regular.woff2` y `-SemiBold.woff2` (SIL OFL 1.1, ver `OFL.txt`) y los artboards `01`/`02` la cargan con `@font-face` relativo, así se ven igual sin instalar nada.
+- La familia **no viene instalada**: los artboards `01`/`02` embeben `SourceSansPro-Regular.woff2` y `-SemiBold.woff2` como `data:` URI, así se ven igual sin instalar nada y también bajo el canvas. Los originales y su licencia (SIL OFL 1.1) viven en `design/fonts/`.
 - Pesos: `weight.regular` 400 · `weight.semibold` 600 · `weight.bold` 700.
 - Escala (13 tamaños): `type.label` 10 · `type.caption` 11 · `type.small` 12 · `type.body` 13 · `type.ui` 14 · `type.body-lg` 15 · `type.subtitle` 16 · `type.heading-sm` 18 · `type.heading` 20 · `type.heading-md` 22 · `type.heading-lg` 24 · `type.display` 28 · `type.title` 32.
 

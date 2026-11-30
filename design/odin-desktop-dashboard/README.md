@@ -19,9 +19,11 @@ son artboards escritos a mano y quedan como estaban.
 
 ## Fuente
 
-`design/fonts/` trae Source Sans Pro Regular y SemiBold en WOFF2 (Google Fonts,
-SIL OFL 1.1, ver `OFL.txt`). Los boards `01`/`02` la cargan con `@font-face`
-relativo (`../fonts/…`), así que se ven igual sin instalar nada en el sistema.
+Source Sans Pro Regular y SemiBold, WOFF2 de Google Fonts, SIL OFL 1.1.
+`design/fonts/` guarda el original y su `OFL.txt`; los boards `01`/`02` llevan
+la fuente **embebida** como `data:` URI, así que se ven igual sin instalar nada
+en el sistema y también servidos por el canvas de Gentle Design (que sirve cada
+artboard desde `files/<slug>/`, donde una ruta `../fonts/` no resuelve).
 
 ## Regenerar 01 y 02
 
