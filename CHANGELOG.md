@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.13](https://github.com/JoseloCelis/ODIN/compare/v0.4.12...v0.4.13) (2026-11-30)
+
+
+### Documentation
+
+* **project-state:** sincronizar espejos de docs/ ([#76](https://github.com/JoseloCelis/ODIN/issues/76)) ([bd2e5bb](https://github.com/JoseloCelis/ODIN/commit/bd2e5bb79b39701f06453c416c0c869070336af2))
+
 ## [0.4.12](https://github.com/JoseloCelis/ODIN/compare/v0.4.11...v0.4.12) (2026-11-30)
 
 
