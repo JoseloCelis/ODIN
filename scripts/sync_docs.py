@@ -20,7 +20,12 @@ EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".pyd"}
 
 # (source_paths, dst_subdir, description)
 SYNC_MAP = [
-    (["README.md", "CHANGELOG.md", "AGENTS.md", "MEMORY.md"],
+    # CHANGELOG.md NO se espeja a proposito: es el unico archivo que cambia en cada
+    # release, asi que espejarlo hacia que el sync (commit docs(project-state))
+    # alimentara a Release Please -> version nueva -> CHANGELOG nuevo -> espejo atras
+    # -> sync otra vez. Ese ciclo publico 0.4.10 a 0.4.18 en dieciseis minutos.
+    # El CHANGELOG de la raiz es el artefacto de release y no necesita copia.
+    (["README.md", "AGENTS.md", "MEMORY.md"],
      "project-state",
      "Estado del proyecto (raíz)"),
     (["design/system.md"],
@@ -77,7 +82,10 @@ def sync_entry(src_paths: list[str], dst_rel: str, desc: str, check_only: bool, 
             c, s, d = _copy_or_check(src, dst_file, check_only, verbose)
             copied += c; skipped += s; diffs.extend(d)
         elif src.is_dir():
-            for src_file in src.rglob("*"):
+            # `sorted` no es cosmético: `rglob` devuelve el orden del filesystem, así
+            # que sin ordenar la secuencia de copias y las líneas de `--check`
+            # cambian entre máquinas aunque el árbol final sea el mismo.
+            for src_file in sorted(src.rglob("*")):
                 if src_file.is_file() and not should_skip(src_file):
                     rel = src_file.relative_to(src)
                     dst_file = dst / rel
