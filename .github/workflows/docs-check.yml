@@ -1,0 +1,39 @@
+name: Verificar espejos de docs/
+
+# Este workflow NO escribe nada: verifica en el PR y falla si un espejo atrasa.
+#
+# Antes existia docs-sync.yml, que si escribia: abria un PR con el sync y le
+# daba auto-merge. Eso creo una maquina de movimiento perpetuo. Release Please
+# trata los commits docs(project-state) como publicables (no aparecen en el
+# changelog pero suben un patch), asi que cada vuelta era:
+#   release X -> cambia el CHANGELOG de la raiz -> el espejo atrasa
+#   -> el sync commitea y mergea -> Release Please publica X+1 -> ...
+# Publico 0.4.10 a 0.4.18 en dieciseis minutos. Un espejo que se auto-repara y
+# alimenta al publicador no puede terminar bien.
+#
+# La regla ahora: el espejo lo sincroniza la persona (el hook de pre-push ya la
+# obliga) y CI solo comprueba. Sin escritura, sin PAT, sin auto-merge: el ciclo
+# es imposible por construccion.
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verificar espejos
+        run: python3 scripts/sync_docs.py --check

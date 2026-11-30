@@ -20,7 +20,12 @@ EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".pyd"}
 
 # (source_paths, dst_subdir, description)
 SYNC_MAP = [
-    (["README.md", "CHANGELOG.md", "AGENTS.md", "MEMORY.md"],
+    # CHANGELOG.md NO se espeja a proposito: es el unico archivo que cambia en cada
+    # release, asi que espejarlo hacia que el sync (commit docs(project-state))
+    # alimentara a Release Please -> version nueva -> CHANGELOG nuevo -> espejo atras
+    # -> sync otra vez. Ese ciclo publico 0.4.10 a 0.4.18 en dieciseis minutos.
+    # El CHANGELOG de la raiz es el artefacto de release y no necesita copia.
+    (["README.md", "AGENTS.md", "MEMORY.md"],
      "project-state",
      "Estado del proyecto (raíz)"),
     (["design/system.md"],
