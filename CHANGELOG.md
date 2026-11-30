@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.20](https://github.com/JoseloCelis/ODIN/compare/v0.4.19...v0.4.20) (2026-11-30)
+
+
+### Bug Fixes
+
+* **docs:** cortar el ciclo de releases del sync automático + tests de sync_docs.py ([#90](https://github.com/JoseloCelis/ODIN/issues/90)) ([39d450f](https://github.com/JoseloCelis/ODIN/commit/39d450fbc03a5e10e08d07df6000b80025075886))
+
 ## [0.4.19](https://github.com/JoseloCelis/ODIN/compare/v0.4.18...v0.4.19) (2026-11-30)
 
 
