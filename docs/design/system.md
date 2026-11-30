@@ -8,6 +8,7 @@ Token set activo: `ODIN System` — 59 tokens en 8 tipos.
 ## Tipografía
 
 - Familia: **Source Sans Pro**. En la Plugin API el id interno es `sourcesanspro`; el nombre con espacios (`'Source Sans Pro'`) es rechazado.
+- La familia **no viene instalada**: `design/fonts/` trae `SourceSansPro-Regular.woff2` y `-SemiBold.woff2` (SIL OFL 1.1, ver `OFL.txt`) y los artboards `01`/`02` la cargan con `@font-face` relativo, así se ven igual sin instalar nada.
 - Pesos: `weight.regular` 400 · `weight.semibold` 600 · `weight.bold` 700.
 - Escala (13 tamaños): `type.label` 10 · `type.caption` 11 · `type.small` 12 · `type.body` 13 · `type.ui` 14 · `type.body-lg` 15 · `type.subtitle` 16 · `type.heading-sm` 18 · `type.heading` 20 · `type.heading-md` 22 · `type.heading-lg` 24 · `type.display` 28 · `type.title` 32.
 
@@ -52,3 +53,5 @@ Penpot es la fuente visual y manda la numeración y el orden. Los siete boards t
 El export PNG es determinista: dos exports seguidos del mismo board dan los mismos bytes. Longitudes de referencia (base64): `01` 133100 · `02` 89904 · `03` 75272 · `04` 91288 · `05` 123808 · `06` 110492 · `07` 112736.
 
 Vincular un token cuyo valor coincide con el literal **no debe mover un byte**. Si mueve, la mutación cambió algo más y hay que revertir antes de seguir.
+
+Los espejos `01` y `02` admiten una verificación más fuerte: render headless a 1440×900 y diff contra el PNG exportado. Medido el 2026-11-30: **0.065 %** y **0.159 %** de píxeles distintos en las formas no-texto, y en texto la misma cantidad de tinta (14.01 % vs 14.01 %) sin desvío mediano de posición; el residuo es rasterizado del glifo, no geometría.
