@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ODIN — Recorte Interactivo</title>
+<style>
+  :root {
+    --color-bg-base: #1a1a1a;
+    --color-surface: #2e2e2e;
+    --color-accent: #3584e4;
+    --color-text-primary: #ffffff;
+    --color-text-secondary: #9a9a9a;
+    --spacing-xs: 4px;
+    --spacing-sm: 8px;
+    --spacing-md: 16px;
+    --spacing-lg: 24px;
+    --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+    --font-size-base: 13px;
+    --font-size-subtitle: 16px;
+    --font-size-heading: 32px;
+    --font-weight-regular: 400;
+    --font-weight-semibold: 600;
+    --sidebar-width: 340px;
+    --header-height: 64px;
+    --radius-sm: 4px;
+    --radius-md: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { background-color: var(--color-bg-base); color: var(--color-text-primary); font-family: var(--font-family); font-size: var(--font-size-base); font-weight: var(--font-weight-regular); line-height: 1.5; height: 100vh; overflow: hidden; }
+  .dashboard { display: grid; grid-template-rows: var(--header-height) 1fr; grid-template-columns: var(--sidebar-width) 1fr; grid-template-areas: "header header" "sidebar content"; height: 100vh; }
+  .header { grid-area: header; background: var(--color-bg-base); display: flex; align-items: center; justify-content: space-between; padding: 0 var(--spacing-lg); height: var(--header-height); border-bottom: 1px solid #3a3a3a; }
+  .header-left { display: flex; align-items: center; gap: var(--spacing-sm); }
+  .btn-icon { width: 40px; height: 40px; background: var(--color-surface); border: none; border-radius: var(--radius-sm); display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--color-text-primary); font-size: 14px; }
+  .btn-icon:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .app-title { font-size: 18px; font-weight: var(--font-weight-semibold); letter-spacing: -0.02em; }
+  .header-right { display: flex; align-items: center; gap: var(--spacing-sm); }
+  .sidebar { grid-area: sidebar; background: var(--color-surface); border-right: 1px solid #3a3a3a; display: flex; flex-direction: column; padding: var(--spacing-lg) var(--spacing-md); overflow-y: auto; }
+  .sidebar-group { margin-bottom: var(--spacing-lg); }
+  .sidebar-group-label { font-size: 12px; font-weight: var(--font-weight-semibold); color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: var(--spacing-sm); display: block; }
+  .sidebar-item { display: flex; align-items: center; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); background: transparent; border: none; border-radius: var(--radius-sm); cursor: pointer; text-align: left; width: 100%; min-height: 44px; color: var(--color-text-secondary); font-size: var(--font-size-base); transition: background 0.2s, color 0.2s; }
+  .sidebar-item:hover { background: #3a3a3a; color: var(--color-text-primary); }
+  .sidebar-item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+  .sidebar-select { background: var(--color-bg-base); border: 1px solid #4a4a4a; border-radius: var(--radius-sm); color: var(--color-text-primary); font-family: var(--font-family); font-size: var(--font-size-base); padding: var(--spacing-xs) var(--spacing-sm); min-height: 44px; width: 100%; }
+  .sidebar-select:focus { outline: 2px solid var(--color-accent); border-color: var(--color-accent); }
+  .content { grid-area: content; background: var(--color-bg-base); overflow-y: auto; padding: var(--spacing-lg); }
+  .content-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--spacing-lg); }
+  .content-header h1 { font-size: var(--font-size-heading); font-weight: var(--font-weight-semibold); margin: 0; }
+  .content-header .subtitle { font-size: var(--font-size-base); color: var(--color-text-secondary); margin: 0; }
+  .viewer-container { background: #0a0a0a; border: 1px solid #3a3a3a; border-radius: var(--radius-md); height: 600px; display: flex; align-items: center; justify-content: center; color: var(--color-text-secondary); font-size: var(--font-size-base); position: relative; overflow: hidden; margin-bottom: var(--spacing-lg); }
+  .viewer-placeholder { text-align: center; }
+  .recorte-preview { position: absolute; border: 2px dashed var(--color-accent); background: rgba(53, 132, 228, 0.15); pointer-events: none; }
+  .controls-panel { background: var(--color-surface); border: 1px solid #3a3a3a; border-radius: var(--radius-md); padding: var(--spacing-md); display: flex; gap: var(--spacing-md); align-items: center; }
+  .controls-panel h3 { font-size: var(--font-size-subtitle); font-weight: var(--font-weight-semibold); margin: 0 0 var(--spacing-sm) 0; flex-shrink: 0; }
+  .controls-actions { display: flex; gap: var(--spacing-sm); flex: 1; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--spacing-sm); padding: var(--spacing-sm) var(--spacing-md); font-family: var(--font-family); font-size: var(--font-size-base); font-weight: var(--font-weight-semibold); border: none; border-radius: var(--radius-sm); cursor: pointer; min-width: 44px; min-height: 44px; transition: opacity 0.2s; }
+  .btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: var(--color-accent); color: var(--color-text-primary); }
+  .btn-secondary { background: transparent; border: 1px solid var(--color-text-secondary); color: var(--color-text-primary); }
+  .btn-ghost { background: transparent; color: var(--color-text-secondary); border: none; }
+  .btn-danger { background: #ef4444; color: var(--color-text-primary); }
+  .a11y-hint { font-size: 11px; color: var(--color-text-secondary); margin-top: var(--spacing-xs); }
+  .a11y-note { margin-top: var(--spacing-lg); padding: var(--spacing-md); background: var(--color-surface); border-radius: var(--radius-md); border-left: 3px solid var(--color-accent); font-size: 12px; color: var(--color-text-secondary); }
+  .a11y-note strong { color: var(--color-text-primary); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+</style>
+</head>
+<body>
+  <div class="dashboard">
+    <header class="header" role="banner">
+      <div class="header-left"><button class="btn-icon" aria-label="Volver">←</button><span class="app-title">ODIN — Recorte</span></div>
+      <div class="header-right"><button class="btn-icon" aria-label="Menú">☰</button><button class="btn-icon" aria-label="Configuración">⚙️</button><button class="btn btn-primary">⚡ Procesar</button></div>
+    </header>
+    <aside class="sidebar" role="navigation" aria-label="Controles de recorte">
+      <div class="sidebar-group"><span class="sidebar-group-label">Tipo de área</span><select class="sidebar-select" aria-label="Tipo de área de recorte"><option>Rectángulo</option><option>Por Puntos (Polígono)</option></select></div>
+      <div class="sidebar-group"><span class="sidebar-group-label">Memoria de trazado</span><div style="display: flex; gap: var(--spacing-sm);"><button class="sidebar-item" style="flex: 1;">Limpiar</button></div></div>
+      <div class="sidebar-group" style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end;"><span class="sidebar-group-label">Coordenadas del recorte</span><div style="background: var(--color-bg-base); border: 1px solid #4a4a4a; border-radius: var(--radius-sm); padding: var(--spacing-sm); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11px; color: var(--color-text-secondary);">X: 0, Y: 0<br>Ancho: 0 px, Alto: 0 px</div></div>
+    </aside>
+    <main class="content">
+      <div class="content-header"><div><h1>Recorte interactivo</h1><p class="subtitle">Arrastra sobre la imagen para definir el área de procesamiento.</p></div></div>
+      <div class="viewer-container" role="region" aria-label="Visualizador con área de recorte"><div class="viewer-placeholder"><div style="font-size: 48px; margin-bottom: var(--spacing-md);">🖼️</div><div>Imagen cargada</div><div style="font-size: 11px; color: var(--color-text-secondary); margin-top: var(--spacing-xs);">Arrastra para dibujar el rectángulo de recorte (etapa de selección)</div></div><div class="recorte-preview" id="recortePreview" style="display: none; top: 150px; left: 200px; width: 300px; height: 200px;"></div></div>
+      <div class="controls-panel"><h3>Acciones de recorte</h3><div class="controls-actions"><button class="btn btn-secondary">Limpiar trazado</button><button class="btn btn-primary">Aplicar recorte</button><button class="btn btn-ghost">Cancelar</button></div></div>
+      <p class="a11y-hint">El área seleccionada se usará para el pipeline de detección de bordes. Se puede ajustar antes de procesar.</p>
+      <div class="a11y-note"><strong>Accesibilidad (WCAG AA):</strong> Touch targets mínimos 44×44px. Estados de foco visibles. El rectángulo de recorte tiene borde dasheado para ser distinguible sin depender solo del color.</div>
+    </main>
+  </div>
+</body>
+</html>

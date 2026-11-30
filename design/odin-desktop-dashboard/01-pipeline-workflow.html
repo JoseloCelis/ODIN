@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ODIN — Pipeline Workflow</title>
+<style>
+  :root {
+    --bg-base: #1e1e1e;
+    --bg-surface: #2d2d2d;
+    --bg-card: #383838;
+    --accent: #3584e4;
+    --accent-hover: #1c71d8;
+    --text-main: #f6f6f6;
+    --text-muted: #9a9a9a;
+    --border: #454545;
+    --success: #26a269;
+    --font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-main);
+    font-family: var(--font);
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+  /* Sidebar */
+  aside {
+    width: 320px;
+    background-color: var(--bg-surface);
+    border-right: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    padding: 20px;
+    gap: 16px;
+  }
+  h1 { font-size: 1.25rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .badge { background: var(--accent); color: white; font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; }
+  .control-group { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 0.85rem; color: var(--text-muted); font-weight: 500; }
+  select, input[type="range"] {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-main);
+    font-family: var(--font);
+  }
+  button {
+    background: var(--accent);
+    color: white;
+    border: none;
+    padding: 10px 16px;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+  button:hover { background: var(--accent-hover); }
+
+  /* Main content: Pipeline grid */
+  main {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    height: 60px;
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 24px;
+  }
+  .pipeline-container {
+    flex: 1;
+    padding: 24px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+  }
+  .stage-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    position: relative;
+  }
+  .stage-card.active { border-color: var(--accent); }
+  .stage-header { display: flex; justify-content: space-between; align-items: center; }
+  .stage-title { font-weight: 600; font-size: 0.95rem; }
+  .stage-num { font-size: 0.75rem; color: var(--text-muted); background: var(--bg-card); padding: 2px 6px; border-radius: 4px; }
+  .stage-preview {
+    height: 140px;
+    background: var(--bg-card);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    border: 1px dashed var(--border);
+  }
+  .stage-meta { font-size: 0.8rem; color: var(--text-muted); display: flex; justify-content: space-between; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); display: inline-block; }
+</style>
+</head>
+<body>
+  <aside>
+    <h1>ODIN <span class="badge">GTK4</span></h1>
+    <div class="control-group">
+      <label>Imagen de entrada (BMP / TIFF / JPEG)</label>
+      <select>
+        <option>pieza_mecanica_100x.bmp</option>
+        <option>circulo_patron_050.tiff</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Modo de recorte</label>
+      <select>
+        <option>Automático por Umbral</option>
+        <option>Manual (ROI)</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>Umbral Otsu / Rosin</label>
+      <input type="range" min="0" max="255" value="128">
+    </div>
+    <button style="margin-top: auto;">Ejecutar Pipeline Completo (①→⑨)</button>
+  </aside>
+  <main>
+    <header>
+      <h2>Pipeline Subpíxel y Geometría</h2>
+      <span style="font-size: 0.85rem; color: var(--text-muted);">Estado: Listo (9 etapas configuradas)</span>
+    </header>
+    <div class="pipeline-container">
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">① Derivada Gaussiana</span><span class="stage-num">1/9</span></div>
+        <div class="stage-preview">Gradiente Separable X/Y</div>
+        <div class="stage-meta"><span>Kernel: [5x5]</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">② Magnitud y Fase</span><span class="stage-num">2/9</span></div>
+        <div class="stage-preview">Mapa de Gradientes</div>
+        <div class="stage-meta"><span>Orientación subpíxel</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">③ Non-Max Suppression</span><span class="stage-num">3/9</span></div>
+        <div class="stage-preview">Bordes Finos Vectorizados</div>
+        <div class="stage-meta"><span>Interpolación</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">④ Umbrales Otsu & Rosin</span><span class="stage-num">4/9</span></div>
+        <div class="stage-preview">[Histograma / Umbral]</div>
+        <div class="stage-meta"><span>Th: 142.5</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">⑤ Non-Max Doble Umbral</span><span class="stage-num">5/9</span></div>
+        <div class="stage-preview">Bordes Fuertes/Débiles</div>
+        <div class="stage-meta"><span>High/Low Th</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">⑥ Histéresis de Bordes</span><span class="stage-num">6/9</span></div>
+        <div class="stage-preview">Conectividad de Contornos</div>
+        <div class="stage-meta"><span>Scipy connected_components</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">⑦ Hough Circles</span><span class="stage-num">7/9</span></div>
+        <div class="stage-preview">[Espacio de Hough / Centro]</div>
+        <div class="stage-meta"><span>Centro aprox. (x,y)</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card">
+        <div class="stage-header"><span class="stage-title">⑧ Filtrado de Anillo</span><span class="stage-num">8/9</span></div>
+        <div class="stage-preview">Anillo ±10 px</div>
+        <div class="stage-meta"><span>Puntos candidatos</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+      <div class="stage-card active">
+        <div class="stage-header"><span class="stage-title">⑨ Ajuste Círculo Simple (LSC)</span><span class="stage-num">9/9</span></div>
+        <div class="stage-preview" style="border-color: var(--accent); color: var(--text-main);">X: 512.4 | Y: 384.1 | R: 125.6</div>
+        <div class="stage-meta"><span>Mínimos Cuadrados</span><span><span class="status-dot"></span> OK</span></div>
+      </div>
+    </div>
+  </main>
+</body>
+</html>

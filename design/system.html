@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<style>
+  :root {
+    --bg-base: #1a1a1a;
+    --surface: #2e2e2e;
+    --accent: #3584e4;
+    --text-primary: #ffffff;
+    --text-secondary: #9a9a9a;
+  }
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 24px;
+    margin: 0;
+  }
+  .swatch { width: 100px; height: 100px; margin-bottom: 8px; border-radius: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  h1, h2 { color: var(--text-primary); }
+  code { background: var(--surface); padding: 2px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h1>Sistema de Diseño ODIN</h1>
+  <h2>Colores</h2>
+  <div class="grid">
+    <div><div class="swatch" style="background: var(--bg-base)"></div><code>bg-base</code></div>
+    <div><div class="swatch" style="background: var(--surface)"></div><code>surface</code></div>
+    <div><div class="swatch" style="background: var(--accent)"></div><code>accent</code></div>
+    <div><div class="swatch" style="background: var(--text-primary)"></div><code>text-primary</code></div>
+  </div>
+  <h2>Tipografía</h2>
+  <p>Inter / Sistema, base 13px.</p>
+  <h2>Espaciado</h2>
+  <p>xs: 4px, sm: 8px, md: 16px, lg: 24px</p>
+</body>
+</html>
