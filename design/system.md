@@ -45,7 +45,7 @@ Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token 
 
 Siete boards de 1440×900: `01 System Design Tokens` · `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline` · `05 Pipeline Workflow` · `06 Interactive Viewer` · `07 Operador Compacto`.
 
-Penpot es la fuente visual y manda la numeración. Los HTML locales son espejos estáticos de los boards `03`–`07`; los boards `01` y `02` viven sólo en Penpot, porque un HTML estático de tokens o de dashboard duplicaba la biblioteca y se desactualizaba en silencio.
+Penpot es la fuente visual y manda la numeración y el orden. Los siete boards tienen espejo estático en `design/odin-desktop-dashboard/`, generado desde la geometría real del board; **no editar esos HTML a mano**: se cambia en Penpot y se regenera.
 
 ## Verificación
 
