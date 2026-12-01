@@ -42,20 +42,25 @@ vivo de `controllers/main_controller.py`.
 
 ## S2 — Fase 1: círculo robusto
 
-**Estado: pendiente.** Es la rama `geometria==0` del driver.
+**Estado: en curso.** Es la rama `geometria==0` del driver. Alcance y specs viven en
+[`odd/tasks/circulo-robusto.md`](../tasks/circulo-robusto.md): T1 `circulo_mc` y T2
+`circulo_robusto` entran ahora; `Circulo_3P` queda diferido hasta que la UI tenga el modo
+de tres puntos.
 
 | Archivo | Líneas | Estado | Porqué |
 |---|---|---|---|
 | `Circulo_MC.m` | 44 | **migrar** | Refinamiento geométrico de Gauss-Newton (centra en el centroide, luego `JᵀJ·sol = Jᵀ(-d)` hasta `√(px²+py²+pr²) ≤ 1e-12`). Verificado ausente: `grep -iE "gauss.?newton\|jacob" src/` no devuelve nada. |
 | `Circulo2.m` | 61 | **migrar** | Poda iterativa por banda sobre `Circulo_MC`. Es el ajuste **por defecto** del driver (`circle_detector.m:233`); hoy sólo tenemos el camino `simple`. |
-| `Circulo_3P.m` | 33 | **migrar (por inspeccionar)** | Círculo exacto por 3 puntos del modo interactivo (`circle_detector.m:187`). No leído aún. |
+| `Circulo_3P.m` | 33 | **diferido** | Círculo exacto por 3 puntos del modo interactivo (`circle_detector.m:187`). No leído aún, y la UI no tiene ese modo: sería modelo sin consumidor. |
 | `Circulo.m` | 82 | **archivar** | Kåsa con banda fija de 13 px y paso 1: el ajuste algebraico ya está en `circulo_simple.py` (con guarda de condición normalizada 3.0) y la poda la reemplaza `Circulo2`. |
 | `Circulo1.m` | 68 | **archivar (por inspeccionar)** | Sin leer; por nombre y tamaño, variante del anterior. Confirmar antes de archivar. |
 
 Restricciones que el port debe respetar:
 
 1. **Sin constantes en px.** `banda = 65` y `step = 0.1` heredados son 647 iteraciones y un
-   paso que decide el resultado. La política de banda se deriva de los residuales medidos.
+   paso que decide el resultado. Medido: esa banda retiene 1690 de 3000 inliers con σ=0.5 px
+   y 700 con σ=2, con error de radio hasta 0.119 px; la política relativa retiene 2661–2934
+   en 4–12 iteraciones. Detalle en `odd/tasks/circulo-robusto.md`, S4.
 2. **Centrado obligatorio.** `Circulo_MC` centra la nube antes de ajustar y la devuelve al
    origen después. Ya sabemos por qué importa: Kåsa sobre coordenadas crudas da residual
    `2.4e-06` con desplazamiento `1e6`, contra `1.8e-11` centrado.
