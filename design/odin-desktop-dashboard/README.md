@@ -32,6 +32,43 @@ fuente **embebida** como `data:` URI, así que se ven igual sin instalar nada en
 el sistema y también servidos por el canvas de Gentle Design (que sirve cada
 artboard desde `files/<slug>/`, donde una ruta `../fonts/` no resuelve).
 
+## Iconos
+
+La app dibuja su barra con `Gtk.Button.new_from_icon_name`, así que no hay texto:
+los boards lo reflejan con **glifos de texto**, igual que el `⚡` de «Procesar» —
+no con formas dibujadas. Se probó dibujarlos con rectángulos y elipses (el
+generador sólo emite `rectangle`, `text` y `ellipse`, y no puede llevar trazados) y
+se veían mal: un engranaje hecho de anillo y cuatro rectángulos no lee como icono.
+
+| icono de la app | board | glifo |
+|---|---|---|
+| `document-open-symbolic` | 02, 03, 07 | `🗁` |
+| `open-menu-symbolic` | 02, 03 | `☰` |
+| `emblem-system-symbolic` | 02, 03 | `⚙` |
+
+**Atención:** Penpot y Chrome no renderizan esos glifos con la misma fuente de
+respaldo. Medido el 2026-12-01 sobre los botones de 76×44: la tinta dibujada
+difiere 33 % (`🗁`), 35 % (`☰`) y 54 % (`⚙`) entre el export de Penpot y el render
+del espejo. El glifo que se ve en el canvas es el de Chrome; si hace falta que
+ambos coincidan, hay que fijar una familia concreta que tenga el glifo, no
+depender del respaldo del sistema.
+
+### Iconos que los boards no dibujan
+
+El `Adw.ViewSwitcher` de resultados de la app lleva un icono por pestaña. Los
+boards no los dibujan, así que quedan inventariados acá:
+
+| pestaña | icono de la app |
+|---|---|
+| Original | `image-x-generic-symbolic` |
+| Gradiente X | `go-next-symbolic` |
+| Gradiente Y | `go-down-symbolic` |
+| Magnitud | `view-grid-symbolic` |
+| Maximos | `view-grid-symbolic` |
+| Bordes debiles | `view-conceal-symbolic` |
+| Bordes fuertes | `focus-windows-symbolic` |
+| Bordes | `focus-windows-symbolic` |
+
 ## Regenerar los espejos
 
 El generador está versionado: `design/tools/gen_mirror.py`. Recibe por `stdin` la
