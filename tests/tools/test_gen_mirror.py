@@ -112,3 +112,29 @@ def test_emite_las_sombras_con_sus_desplazamientos(tmp_path):
     )
 
     assert "box-shadow:0px 4px 6px 0px rgba(0,0,0,0.28);" in html
+
+
+def test_emite_los_iconos_desde_los_svgde_la_app(tmp_path):
+    """Un icono sale como el SVG real de la app, ubicado y con su color."""
+    html = genera(
+        board(
+            [
+                {
+                    "t": "icon",
+                    "icon": "document-open",
+                    "x": 40,
+                    "y": 20,
+                    "w": 16,
+                    "h": 16,
+                    "fill": {"c": "#9a9a9a", "a": 1},
+                }
+            ]
+        ),
+        tmp_path,
+    )
+
+    assert '<svg class="i"' in html
+    vector = (REPO / "design" / "icons" / "document-open.svg").read_text(encoding="utf-8")
+    assert vector.split(">", 1)[1][:40] in html  # los mismos trazos del archivo
+    assert "left:40px;top:20px;width:16px;height:16px;" in html
+    assert "color:#9a9a9a;" in html

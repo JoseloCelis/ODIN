@@ -16,10 +16,12 @@ No edita a mano: lo que se ve en el HTML es la geometría real del board.
 import base64
 import json
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]  # design/
 FONTS = ROOT / "fonts"
+ICONS = ROOT / "icons"
 OUT = ROOT / "odin-desktop-dashboard"
 
 FONT_FACES = ""
@@ -50,6 +52,7 @@ HEAD = """<!DOCTYPE html>
   .s {{ position: absolute; box-sizing: border-box; }}
   .t {{ position: absolute; margin: 0; white-space: pre; line-height: 1.2;
     font-family: 'Source Sans Pro', 'Source Sans 3', system-ui, sans-serif; }}
+  .i {{ position: absolute; overflow: visible; }}
 </style>
 </head>
 <body>
@@ -115,7 +118,20 @@ def common(shape):
     return css
 
 
+def render_icon(shape, board):
+    """Icono simbólico: los mismos SVG de Adwaita que carga la app, coloreados por CSS."""
+    source = ICONS / f"{shape['icon']}.svg"
+    if not source.exists():
+        sys.exit(f"falta el icono {source}")
+    markup = re.sub(r"<\?xml[^>]*\?>\s*", "", source.read_text(encoding="utf-8")).strip()
+    color = rgba(shape.get("fill") or {"c": "#ffffff", "a": 1})
+    css = box(shape, board) + f"color:{color};" + common(shape)
+    return markup.replace("<svg ", f'<svg class="i" style="{css}" ', 1) + "\n"
+
+
 def render_shape(shape, board):
+    if shape.get("icon"):
+        return render_icon(shape, board)
     if shape["t"] == "text":
         tx = shape.get("tx") or {}
         text = (tx.get("c") or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
