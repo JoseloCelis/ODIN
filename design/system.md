@@ -15,23 +15,23 @@ La familia **no viene instalada**: los artboards embeben `SourceSansPro-Regular.
 
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--font-family-ui` | `sourcesanspro` | Familia única de la interfaz | `fontFamilies.ui` |
-| `--font-weight-regular` | `400` | Texto corrido | `fontWeights.regular` |
-| `--font-weight-semibold` | `600` | Títulos y etiquetas | `fontWeights.semibold` |
-| `--font-weight-bold` | `700` | Énfasis máximo | `fontWeights.bold` |
-| `--font-size-label` | `10px` | Rótulo mínimo, bajo un control | `fontSizes.label` |
-| `--font-size-caption` | `11px` | Pie y nota al margen | `fontSizes.caption` |
-| `--font-size-small` | `12px` | Texto secundario chico | `fontSizes.small` |
-| `--font-size-body` | `13px` | Texto corrido por defecto | `fontSizes.body` |
-| `--font-size-ui` | `14px` | Controles y formularios | `fontSizes.ui` |
-| `--font-size-body-lg` | `15px` | Texto corrido destacado | `fontSizes.body-lg` |
-| `--font-size-subtitle` | `16px` | Subtítulo | `fontSizes.subtitle` |
-| `--font-size-heading-sm` | `18px` | Título de tarjeta | `fontSizes.heading-sm` |
-| `--font-size-heading` | `20px` | Título de sección | `fontSizes.heading` |
-| `--font-size-heading-md` | `22px` | Título de panel | `fontSizes.heading-md` |
-| `--font-size-heading-lg` | `24px` | Título de diálogo | `fontSizes.heading-lg` |
-| `--font-size-display` | `28px` | Cifra medida | `fontSizes.display` |
-| `--font-size-title` | `32px` | Título de ventana | `fontSizes.title` |
+| `--font-family-ui` | `sourcesanspro` | Familia única de la interfaz | `font.ui` |
+| `--font-weight-regular` | `400` | Texto corrido | `weight.regular` |
+| `--font-weight-semibold` | `600` | Títulos y etiquetas | `weight.semibold` |
+| `--font-weight-bold` | `700` | Énfasis máximo | `weight.bold` |
+| `--font-size-label` | `10px` | Rótulo mínimo, bajo un control | `type.label` |
+| `--font-size-caption` | `11px` | Pie y nota al margen | `type.caption` |
+| `--font-size-small` | `12px` | Texto secundario chico | `type.small` |
+| `--font-size-body` | `13px` | Texto corrido por defecto | `type.body` |
+| `--font-size-ui` | `14px` | Controles y formularios | `type.ui` |
+| `--font-size-body-lg` | `15px` | Texto corrido destacado | `type.body-lg` |
+| `--font-size-subtitle` | `16px` | Subtítulo | `type.subtitle` |
+| `--font-size-heading-sm` | `18px` | Título de tarjeta | `type.heading-sm` |
+| `--font-size-heading` | `20px` | Título de sección | `type.heading` |
+| `--font-size-heading-md` | `22px` | Título de panel | `type.heading-md` |
+| `--font-size-heading-lg` | `24px` | Título de diálogo | `type.heading-lg` |
+| `--font-size-display` | `28px` | Cifra medida | `type.display` |
+| `--font-size-title` | `32px` | Título de ventana | `type.title` |
 
 Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token de `fontSize` cuyo valor coincide con su tamaño, y el board `01` muestra los 13 tamaños como espécimen.
 
@@ -67,26 +67,26 @@ Escala de 4 px, seis pasos. El board `01` dibuja cada valor como barra de `valor
 
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--space-xs` | `4px` | Separación mínima | `dimension.xs` |
-| `--space-sm` | `8px` | Dentro de un control | `dimension.sm` |
-| `--space-md` | `12px` | Entre controles | `dimension.md` |
-| `--space-lg` | `16px` | Entre grupos | `dimension.lg` |
-| `--space-xl` | `24px` | Entre secciones | `dimension.xl` |
-| `--space-2xl` | `32px` | Margen de página | `dimension.2xl` |
+| `--space-xs` | `4px` | Separación mínima | `spacing.xs` |
+| `--space-sm` | `8px` | Dentro de un control | `spacing.sm` |
+| `--space-md` | `12px` | Entre controles | `spacing.md` |
+| `--space-lg` | `16px` | Entre grupos | `spacing.lg` |
+| `--space-xl` | `24px` | Entre secciones | `spacing.xl` |
+| `--space-2xl` | `32px` | Margen de página | `spacing.2xl` |
 
 ## Radius — radios (radius)
 
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--radius-xs` | `2px` | Detalle interno | `borderRadius.xs` |
-| `--radius-sm` | `4px` | Chip | `borderRadius.sm` |
-| `--radius-button` | `6px` | Botón | `borderRadius.button` |
-| `--radius-md` | `8px` | Control | `borderRadius.md` |
-| `--radius-lg` | `12px` | Tarjeta | `borderRadius.lg` |
-| `--radius-card` | `12px` | Tarjeta de board | `borderRadius.card` |
-| `--radius-window` | `12px` | Ventana | `borderRadius.window` |
-| `--radius-xl` | `16px` | Panel flotante | `borderRadius.xl` |
-| `--radius-full` | `9999px` | Píldora y círculo | `borderRadius.full` |
+| `--radius-xs` | `2px` | Detalle interno | `radius.xs` |
+| `--radius-sm` | `4px` | Chip | `radius.sm` |
+| `--radius-button` | `6px` | Botón | `radius.button` |
+| `--radius-md` | `8px` | Control | `radius.md` |
+| `--radius-lg` | `12px` | Tarjeta | `radius.lg` |
+| `--radius-card` | `12px` | Tarjeta de board | `radius.card` |
+| `--radius-window` | `12px` | Ventana | `radius.window` |
+| `--radius-xl` | `16px` | Panel flotante | `radius.xl` |
+| `--radius-full` | `9999px` | Píldora y círculo | `radius.full` |
 
 `radius.button` es 6 y no 8 porque Adwaita renderiza 6. Para aplicar radios con `applyToken` hay que pasar las cuatro esquinas: `'all'` falla.
 
@@ -94,17 +94,17 @@ Escala de 4 px, seis pasos. El board `01` dibuja cada valor como barra de `valor
 
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,.05)` | Reposo | `shadow.sm` |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,.1)` | Tarjeta elevada | `shadow.md` |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,.1)` | Diálogo | `shadow.lg` |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Reposo | `shadow.sm` |
+| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Tarjeta elevada | `shadow.md` |
+| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Diálogo | `shadow.lg` |
 | `--shadow-focus` | `0 0 0 2px #3584E4` | Anillo de foco | `shadow.focus` |
 
 ## Borders — bordes (border)
 
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--border-thin` | `1px` | Borde por defecto | `borderWidth.thin` |
-| `--border-thick` | `2px` | Borde de foco | `borderWidth.thick` |
+| `--border-thin` | `1px` | Borde por defecto | `border.thin` |
+| `--border-thick` | `2px` | Borde de foco | `border.thick` |
 
 ## Componentes (4 maestros)
 
