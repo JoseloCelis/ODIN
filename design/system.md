@@ -3,40 +3,108 @@
 Especificado acá y espejado en Penpot (archivo `Desktop Dashboard`, página `Page 1`).
 **Las escalas viven en los tokens de Penpot**; este archivo es el contrato legible para humanos y agentes.
 
-Token set activo: `ODIN System` — 59 tokens en 8 tipos.
+Token set activo: `ODIN System` — 59 tokens en 8 tipos. Cada fila de las tablas de abajo es un token:
+la primera celda es su nombre canónico de custom property CSS (así lo lee el inspector del canvas),
+la segunda su valor, la tercera su uso y la cuarta el nombre con el que vive en Penpot.
 
-## Tipografía
+## Typography — tipografía (font)
 
-- Familia: **Source Sans Pro**. En la Plugin API el id interno es `sourcesanspro`; el nombre con espacios (`'Source Sans Pro'`) es rechazado.
-- La familia **no viene instalada**: los artboards `01`/`02` embeben `SourceSansPro-Regular.woff2` y `-SemiBold.woff2` como `data:` URI, así se ven igual sin instalar nada y también bajo el canvas. Los originales y su licencia (SIL OFL 1.1) viven en `design/fonts/`.
-- Pesos: `weight.regular` 400 · `weight.semibold` 600 · `weight.bold` 700.
-- Escala (13 tamaños): `type.label` 10 · `type.caption` 11 · `type.small` 12 · `type.body` 13 · `type.ui` 14 · `type.body-lg` 15 · `type.subtitle` 16 · `type.heading-sm` 18 · `type.heading` 20 · `type.heading-md` 22 · `type.heading-lg` 24 · `type.display` 28 · `type.title` 32.
+Familia: **Source Sans Pro**. En la Plugin API de Penpot el id interno es `sourcesanspro`; el nombre con espacios (`'Source Sans Pro'`) es rechazado.
 
-Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token de `fontSize` cuyo valor coincide con su tamaño.
+La familia **no viene instalada**: los artboards embeben `SourceSansPro-Regular.woff2` y `-SemiBold.woff2` como `data:` URI, así se ven igual sin instalar nada y también bajo el canvas. Los originales y su licencia (SIL OFL 1.1) viven en `design/fonts/`.
 
-## Colores (21)
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--font-family-ui` | `sourcesanspro` | Familia única de la interfaz | `fontFamilies.ui` |
+| `--font-weight-regular` | `400` | Texto corrido | `fontWeights.regular` |
+| `--font-weight-semibold` | `600` | Títulos y etiquetas | `fontWeights.semibold` |
+| `--font-weight-bold` | `700` | Énfasis máximo | `fontWeights.bold` |
+| `--font-size-label` | `10px` | Rótulo mínimo, bajo un control | `fontSizes.label` |
+| `--font-size-caption` | `11px` | Pie y nota al margen | `fontSizes.caption` |
+| `--font-size-small` | `12px` | Texto secundario chico | `fontSizes.small` |
+| `--font-size-body` | `13px` | Texto corrido por defecto | `fontSizes.body` |
+| `--font-size-ui` | `14px` | Controles y formularios | `fontSizes.ui` |
+| `--font-size-body-lg` | `15px` | Texto corrido destacado | `fontSizes.body-lg` |
+| `--font-size-subtitle` | `16px` | Subtítulo | `fontSizes.subtitle` |
+| `--font-size-heading-sm` | `18px` | Título de tarjeta | `fontSizes.heading-sm` |
+| `--font-size-heading` | `20px` | Título de sección | `fontSizes.heading` |
+| `--font-size-heading-md` | `22px` | Título de panel | `fontSizes.heading-md` |
+| `--font-size-heading-lg` | `24px` | Título de diálogo | `fontSizes.heading-lg` |
+| `--font-size-display` | `28px` | Cifra medida | `fontSizes.display` |
+| `--font-size-title` | `32px` | Título de ventana | `fontSizes.title` |
 
-- **Base:** `color.bg-base` #1A1A1A · `color.bg-canvas` #141414 · `color.surface` #2E2E2E · `color.surface-alt` #242424
-- **Bordes:** `color.border` #3A3A3A · `color.border-soft` #303030 · `color.border-strong` #555555 · `color.grid-line` #2F2F2F
-- **Acento:** `color.accent` #3584E4 · `color.accent-hover` #1C71D8
-- **Texto:** `color.text-primary` #FFFFFF · `color.text-secondary` #9A9A9A · `color.text-disabled` #777777
-- **Estado:** `color.success` #26A269 · `color.success-strong` #57E389 · `color.success-bg` #1E3A2F · `color.warning` #F59E0B · `color.warning-strong` #F5C211 · `color.error` #EF4444
-- **Rol:** `color.bg-viewer` #101010 · `color.bg-trace` #1E1E1E
+Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token de `fontSize` cuyo valor coincide con su tamaño, y el board `01` muestra los 13 tamaños como espécimen.
 
-## Espaciado (6)
+## Colors — colores (color)
 
-`spacing.xs` 4 · `spacing.sm` 8 · `spacing.md` 12 · `spacing.lg` 16 · `spacing.xl` 24 · `spacing.2xl` 32
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--color-bg-base` | `#1A1A1A` | Fondo principal | `color.bg-base` |
+| `--color-bg-canvas` | `#141414` | Lienzo de la app | `color.bg-canvas` |
+| `--color-surface` | `#2E2E2E` | Tarjetas y controles | `color.surface` |
+| `--color-surface-alt` | `#242424` | Panel lateral | `color.surface-alt` |
+| `--color-border` | `#3A3A3A` | Borde por defecto | `color.border` |
+| `--color-border-soft` | `#303030` | Separadores suaves | `color.border-soft` |
+| `--color-border-strong` | `#555555` | Borde de foco | `color.border-strong` |
+| `--color-grid-line` | `#2F2F2F` | Líneas de grilla | `color.grid-line` |
+| `--color-accent` | `#3584E4` | Acción primaria | `color.accent` |
+| `--color-accent-hover` | `#1C71D8` | Acento en hover | `color.accent-hover` |
+| `--color-text-primary` | `#FFFFFF` | Texto principal | `color.text-primary` |
+| `--color-text-secondary` | `#9A9A9A` | Texto secundario | `color.text-secondary` |
+| `--color-text-disabled` | `#777777` | Texto deshabilitado | `color.text-disabled` |
+| `--color-success` | `#26A269` | Indicador de éxito | `color.success` |
+| `--color-success-strong` | `#57E389` | Éxito con contraste | `color.success-strong` |
+| `--color-success-bg` | `#1E3A2F` | Fondo de éxito | `color.success-bg` |
+| `--color-warning` | `#F59E0B` | Aviso | `color.warning` |
+| `--color-warning-strong` | `#F5C211` | Aviso con contraste | `color.warning-strong` |
+| `--color-error` | `#EF4444` | Error | `color.error` |
+| `--color-bg-viewer` | `#101010` | Lienzo del visor | `color.bg-viewer` |
+| `--color-bg-trace` | `#1E1E1E` | Trazo sobre el visor | `color.bg-trace` |
 
-## Radios (9)
+## Spacing — espaciado (spacing)
 
-`radius.xs` 2 · `radius.sm` 4 · `radius.button` 6 · `radius.md` 8 · `radius.lg` 12 · `radius.card` 12 · `radius.window` 12 · `radius.xl` 16 · `radius.full` 9999
+Escala de 4 px, seis pasos. El board `01` dibuja cada valor como barra de `valor × 8` px, así la barra y el rótulo no pueden contradecirse.
+
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--space-xs` | `4px` | Separación mínima | `dimension.xs` |
+| `--space-sm` | `8px` | Dentro de un control | `dimension.sm` |
+| `--space-md` | `12px` | Entre controles | `dimension.md` |
+| `--space-lg` | `16px` | Entre grupos | `dimension.lg` |
+| `--space-xl` | `24px` | Entre secciones | `dimension.xl` |
+| `--space-2xl` | `32px` | Margen de página | `dimension.2xl` |
+
+## Radius — radios (radius)
+
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--radius-xs` | `2px` | Detalle interno | `borderRadius.xs` |
+| `--radius-sm` | `4px` | Chip | `borderRadius.sm` |
+| `--radius-button` | `6px` | Botón | `borderRadius.button` |
+| `--radius-md` | `8px` | Control | `borderRadius.md` |
+| `--radius-lg` | `12px` | Tarjeta | `borderRadius.lg` |
+| `--radius-card` | `12px` | Tarjeta de board | `borderRadius.card` |
+| `--radius-window` | `12px` | Ventana | `borderRadius.window` |
+| `--radius-xl` | `16px` | Panel flotante | `borderRadius.xl` |
+| `--radius-full` | `9999px` | Píldora y círculo | `borderRadius.full` |
 
 `radius.button` es 6 y no 8 porque Adwaita renderiza 6. Para aplicar radios con `applyToken` hay que pasar las cuatro esquinas: `'all'` falla.
 
-## Sombras (4) y bordes (2)
+## Shadow — sombras (shadow)
 
-- `shadow.sm` `0 1px 2px rgba(0,0,0,.05)` · `shadow.md` `0 4px 6px rgba(0,0,0,.1)` · `shadow.lg` `0 10px 15px rgba(0,0,0,.1)` · `shadow.focus` `0 0 0 2px #3584E4`
-- `borderWidth.thin` 1 · `borderWidth.thick` 2
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,.05)` | Reposo | `shadow.sm` |
+| `--shadow-md` | `0 4px 6px rgba(0,0,0,.1)` | Tarjeta elevada | `shadow.md` |
+| `--shadow-lg` | `0 10px 15px rgba(0,0,0,.1)` | Diálogo | `shadow.lg` |
+| `--shadow-focus` | `0 0 0 2px #3584E4` | Anillo de foco | `shadow.focus` |
+
+## Borders — bordes (border)
+
+| Token | Valor | Uso | Penpot |
+| --- | --- | --- | --- |
+| `--border-thin` | `1px` | Borde por defecto | `borderWidth.thin` |
+| `--border-thick` | `2px` | Borde de foco | `borderWidth.thick` |
 
 ## Componentes (4 maestros)
 
@@ -44,14 +112,26 @@ Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token 
 
 ## Boards
 
-Siete boards de 1440×900: `01 System Design Tokens` · `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline` · `05 Pipeline Workflow` · `06 Interactive Viewer` · `07 Operador Compacto`.
+Siete boards: `01 System Design Tokens` (1440×1200, el system board canónico) y los seis artboards de 1440×900 — `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline (8 Vistas)` · `05 Pipeline Workflow (9 Etapas)` · `06 Interactive Viewer` · `07 Operador Compacto`.
 
-Penpot es la fuente visual y manda la numeración y el orden. Los siete boards tienen espejo estático en `design/odin-desktop-dashboard/`, generado desde la geometría real del board; **no editar esos HTML a mano**: se cambia en Penpot y se regenera.
+`04` cuenta las **8 vistas** del `Adw.ViewStack`; las **9 etapas** del pipeline son el board `05`. Todo lo que los boards muestran y la app todavía no implementa lleva una etiqueta `PROPUESTA` en `#F5C211` al lado del elemento (export CSV, gráfica Matplotlib, zoom, panel de Hough, semianchuras, modo operador compacto), y el board `07` lleva además una nota de alcance bajo su título.
+
+Penpot es la fuente visual y manda la numeración y el orden. Los seis artboards de 1440×900 tienen espejo estático en `design/odin-desktop-dashboard/`, y el board `01` es el `design/system.html` que el canvas muestra como primer board de todo diseño. Ambos se generan desde la geometría real de Penpot; **no editar esos HTML a mano**: se cambia en Penpot y se regenera.
+
+## Qué escribe cada cosa
+
+| Acción | Escribe |
+| --- | --- |
+| Abrir el canvas (`/gentle:design open`) | sólo `layout.json` (posición de los boards) y `comments.json` (tus comentarios) |
+| Exportar PNG/PDF/HTML desde el canvas | nada |
+| Inspector de tokens del canvas | lee este archivo, sólo lectura |
+| Sesión ejecutando la skill de diseño | artboards y `design.json` |
+| Sync de la skill de diseño | este archivo y `system.html`, leyendo las fuentes del proyecto |
+
+El sync va de **código a este archivo**, nunca al revés, y no toca Penpot. En ODIN no hay fuentes de las que leer (la UI es GTK4 programática, sin CSS ni Tailwind), así que un sync no encontraría nada y propondría un sistema mínimo: **este contrato se escribe a mano y no se regenera**. El otro «sync» del repo es `scripts/sync_docs.py`, que espeja este archivo a `docs/design/` y no tiene nada que ver con el anterior.
 
 ## Verificación
 
-El export PNG es determinista: dos exports seguidos del mismo board dan los mismos bytes. Longitudes de referencia (base64): `01` 133100 · `02` 89904 · `03` 75272 · `04` 91288 · `05` 123808 · `06` 110492 · `07` 112736.
+El export PNG es determinista: dos exports seguidos del mismo board dan los mismos bytes. Vincular un token cuyo valor coincide con el literal **no debe mover un byte**; si mueve, la mutación cambió algo más y hay que revertir antes de seguir.
 
-Vincular un token cuyo valor coincide con el literal **no debe mover un byte**. Si mueve, la mutación cambió algo más y hay que revertir antes de seguir.
-
-Los espejos `01` y `02` admiten una verificación más fuerte: render headless a 1440×900 y diff contra el PNG exportado. Medido el 2026-11-30: **0.065 %** y **0.159 %** de píxeles distintos en las formas no-texto, y en texto la misma cantidad de tinta (14.01 % vs 14.01 %) sin desvío mediano de posición; el residuo es rasterizado del glifo, no geometría.
+Los espejos se verifican renderizando el HTML en headless a su tamaño nativo y comparándolo contra el PNG exportado: el residuo aceptado es el rasterizado del glifo, no geometría. Medido el 2026-11-30 sobre los siete boards: entre **0,87 % y 2,81 %** de píxeles distintos con la misma cantidad de tinta (diferencia menor a 0,2 puntos porcentuales en todos).

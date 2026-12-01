@@ -1,33 +1,29 @@
 {
   "arrangement": "grid",
   "positions": {
-    "01-system-tokens.html": {
-      "x": 0,
-      "y": 0
-    },
     "02-dashboard-principal.html": {
-      "x": 1520,
-      "y": 0
-    },
-    "05-pipeline-workflow.html": {
-      "x": 3040,
+      "x": 0,
       "y": 0
     },
     "03-recorte-interactivo.html": {
-      "x": 0,
-      "y": 980
+      "x": 1520,
+      "y": 0
     },
     "04-resultados-pipeline.html": {
-      "x": 1520,
+      "x": 3040,
+      "y": 0
+    },
+    "05-pipeline-workflow.html": {
+      "x": 0,
       "y": 980
     },
     "06-interactive-viewer.html": {
-      "x": 3040,
+      "x": 1520,
       "y": 980
     },
     "07-operador-compacto.html": {
-      "x": 0,
-      "y": 1960
+      "x": 3040,
+      "y": 980
     }
   }
 }

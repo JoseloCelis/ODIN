@@ -3,13 +3,6 @@
   "brief": "Interfaz de control y visualización para el pipeline de detección de bordes y medición geométrica ODIN (Otsu + Directional + Intensity + Non-Maximum Suppression). System design basado en GTK4 + Libadwaita con tokens coherentes con design/system.md.",
   "artboards": [
     {
-      "file": "01-system-tokens.html",
-      "title": "System Design Tokens",
-      "tradeoff": "Espécimen de tokens y componentes de referencia; muestra un subconjunto del set ODIN System",
-      "width": 1440,
-      "height": 900
-    },
-    {
       "file": "02-dashboard-principal.html",
       "title": "Dashboard Principal ODIN",
       "tradeoff": "Vista completa en una sola pantalla; pipeline, visor y mediciones juntos",
@@ -25,8 +18,8 @@
     },
     {
       "file": "04-resultados-pipeline.html",
-      "title": "Resultados del Pipeline (8 Etapas)",
-      "tradeoff": "Grid 2×4 de tarjetas de resultados; comparación visual de cada etapa del pipeline de 9 etapas",
+      "title": "Resultados del Pipeline (8 Vistas)",
+      "tradeoff": "Grid 2x4 de tarjetas con las 8 vistas del Adw.ViewStack, no las 9 etapas del pipeline (esas son el board 05)",
       "width": 1440,
       "height": 900
     },
