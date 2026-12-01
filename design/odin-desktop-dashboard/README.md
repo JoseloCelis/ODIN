@@ -32,39 +32,57 @@ fuente **embebida** como `data:` URI, así que se ven igual sin instalar nada en
 el sistema y también servidos por el canvas de Gentle Design (que sirve cada
 artboard desde `files/<slug>/`, donde una ruta `../fonts/` no resuelve).
 
-## Regenerar un espejo
+## Regenerar los espejos
 
-No hay script versionado: el generador corre dentro del plugin de Penpot
-(MCP local, `http://localhost:4401/mcp`), con el archivo abierto y el plugin
-conectado. Dos pasos en codemode:
+El generador está versionado: `design/tools/gen_mirror.py`. Recibe por `stdin` la
+lista de boards volcados y escribe cada espejo en su ruta (board `01` →
+`design/system.html`), resolviendo fuentes y carpeta de salida por rutas
+relativas al propio script.
 
-1. Volcar el board:
+**Regla que no se negocia:** las formas se emiten en el **orden de `children` de
+Penpot**, que es el z-order. Ordenarlas por `(y, x)` deja debajo la etiqueta que
+Penpot muestra encima (medido: 330 px de diferencia en la zona contra los 208 px
+de una etiqueta nunca tapada).
+
+1. Volcar cada board desde el plugin de Penpot (MCP local,
+   `http://localhost:4401/mcp`) en codemode. Por board:
 
 ```js
-function walk(n,out){for(const c of (n.children||[])){out.push(c);walk(c,out);}return out;}
+function walk(n,o){for(const c of (n.children||[])){o.push(c);walk(c,o);}return o;}
 const b = penpot.currentPage.findShapes()
   .find(s => s.type === 'board' && /^01 - /.test(s.name));
-// por forma: tipo, nombre, x/y (coordenadas de PÁGINA), width/height, rotation,
-// opacity, visible, clipContent, fills[{fillColor,fillOpacity}],
-// strokes[{strokeColor,strokeOpacity,strokeWidth,strokeStyle,strokeWidthTop/Right/Bottom/Left}],
-// borderRadiusTopLeft/TopRight/BottomRight/BottomLeft, shadows[],
-// y en texto: characters, fontSize, fontWeight, align, lineHeight, letterSpacing.
+// se emite un objeto por board y un objeto por forma con:
+//   t: rectangle | text | ellipse
+//   x, y            coordenadas de PÁGINA, sin restar el board
+//   w, h            width, height
+//   rad: [tl,tr,br,bl]   border-radius por esquina
+//   op             opacity
+//   fill: {c: fillColor, a: fillOpacity}
+//   stroke: {c, a, w: [4], s}
+//   shadows: [{x: offsetX, y: offsetY, blur, spread, c: color.color, a: color.opacity}]
+//   tx (sólo texto): {c: characters, fs, fw, al, lh, ls}
 ```
 
-2. Emitir un `div` absoluto por forma: `left/top` = coordenada de página menos la
-   del board, `background-color` sólo en formas (nunca en texto: el `fill` del
-   texto es su `color`), `border` desde `strokes`, `border-radius` por esquina,
-   `box-shadow` desde `shadows`, y en texto `white-space: pre` (Penpot usa
-   `auto-width`, no envuelve). El ancho/alto del `body` es el del board.
+   `fontSize`, `fontWeight` y `strokeWidth*` vuelven como **string**: parsear con
+   `parseFloat`. Las sombras usan `offsetX`/`offsetY`, y su color es
+   `color: { color, opacity }`. El board se vuelca en **coordenadas de página**:
+   el generador resta las del board una sola vez.
+
+2. Generar:
+
+```bash
+cat /tmp/v/all.json | python3 design/tools/gen_mirror.py
+```
 
 ## Verificar sin ver
 
 Render headless al tamaño nativo del board y diff contra el PNG que exporta
 Penpot (`export_shape`), separando el área de texto del resto — el glifo se
-rasteriza distinto y no es geometría. Medido el 2026-11-30:
+rasteriza distinto y no es geometría. Medido el 2026-12-01, tras generar en el
+z-order real:
 
-- sistemas de 1440×900: entre **0.87 %** y **2.81 %** de píxeles distintos con
-  la misma tinta (diferencia menor a 0.2 pp en todos);
-- system board: **0.26 %** de píxeles distintos **fuera de las cajas de texto**
-  (4058 px, todos tinta de glifo que se escapa 1–2 px del bbox), y 4.18 % global
-  porque el board es el más denso en texto de los siete (91 textos).
+- boards de 1440×900: **1.34 %** (04) y **1.48 %** (06) de píxeles distintos en
+  global, y una etiqueta bien pintada mide **208 px distintos de 1152** en su
+  caja; si aparece por encima de 290 px está tapada por una forma;
+- system board: **0.0084 %** de píxeles distintos **fuera de las cajas de texto**
+  (146 px) y 2.36 % global, porque es el board más denso en texto de los siete.
