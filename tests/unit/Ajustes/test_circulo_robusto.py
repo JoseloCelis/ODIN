@@ -159,6 +159,20 @@ def test_circulo_robusto_datos_exactos_no_descarta_puntos():
     assert pv <= 1e-9
 
 
+def test_circulo_robusto_banda_inicial_no_recorta_la_cola():
+    """Con datos casi exactos, `q90` vale ~1.64σ y recorta la cola antes del piso.
+
+    Medido: sin el piso en la banda inicial se pierden 50 de 500 puntos (450, en
+    todas las semillas); con el piso se retienen 468-485.
+    """
+    limpio = anillo(250.0, 200.0, 150.0, 500, 1e-3, semilla=17)
+
+    _, _, r, aceptados, _ = circulo_robusto(limpio, limpio)
+
+    assert aceptados.shape[0] >= 465
+    assert abs(r - 150.0) <= 1e-4
+
+
 def test_circulo_robusto_banda_relativa_al_ruido():
     """La banda sigue al ruido: σ=0.5 y σ=4 retienen la misma fracción.
 

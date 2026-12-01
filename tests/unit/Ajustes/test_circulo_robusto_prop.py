@@ -52,7 +52,7 @@ def test_prop_invariancia_traslacion(cx, cy, r, n, semilla):
 )
 def test_prop_invariancia_rotacion(r, angulo, semilla):
     puntos = anillo(0.0, 0.0, r, 120, 0.3, semilla)
-    _, _, r0 = circulo_mc(puntos)
+    x0, y0, r0 = circulo_mc(puntos)
 
     coseno, seno = np.cos(angulo), np.sin(angulo)
     rotacion = np.array([[coseno, -seno], [seno, coseno]])
@@ -60,7 +60,7 @@ def test_prop_invariancia_rotacion(r, angulo, semilla):
 
     # El radio es invariante; el centro rota con la nube.
     assert abs(r1 - r0) <= 1e-6
-    assert abs(np.hypot(x1, y1) - np.hypot(*circulo_mc(puntos)[:2])) <= 1e-6
+    assert abs(np.hypot(x1, y1) - np.hypot(x0, y0)) <= 1e-6
 
 
 @settings(max_examples=40, deadline=None)
