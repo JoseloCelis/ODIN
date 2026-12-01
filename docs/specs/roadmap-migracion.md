@@ -42,10 +42,11 @@ vivo de `controllers/main_controller.py`.
 
 ## S2 — Fase 1: círculo robusto
 
-**Estado: en curso.** Es la rama `geometria==0` del driver. Alcance y specs viven en
-[`odd/tasks/circulo-robusto.md`](../tasks/circulo-robusto.md): T1 `circulo_mc` y T2
-`circulo_robusto` entran ahora; `Circulo_3P` queda diferido hasta que la UI tenga el modo
-de tres puntos.
+**Estado: T1 y T2 hechos** (`src/odin/Ajustes/models/circulo_robusto.py` + dos suites,
+commit en `feat/circulo-robusto`). Es la rama `geometria==0` del driver. Alcance y specs
+viven en [`odd/tasks/circulo-robusto.md`](../tasks/circulo-robusto.md); `Circulo_3P` queda
+diferido hasta que la UI tenga el modo de tres puntos, y el cableado al controlador es
+tarea aparte (el modelo entra solo).
 
 | Archivo | Líneas | Estado | Porqué |
 |---|---|---|---|

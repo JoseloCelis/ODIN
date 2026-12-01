@@ -12,10 +12,17 @@ Replica `Circulo_MC.m`: centra en el centroide, inicializa con `Circulo_simple`,
 32 iteraciones** (`Circulo_MC.m:25` no tiene tope: es un `while` que puede no terminar).
 Devuelve `(x, y, r)` en coordenadas originales.
 
-Medido (`/tmp/medir_circulo_gn.py`, anillos de 3000 puntos, hueco 60°): converge en **1–3
-iteraciones**; el radio gana en sesgo, no en RMS — con σ=2 px el error de radio baja de
-`1.02e-02` (Kåsa) a `3.2e-03` px, y el RMS radial es idéntico en los dos métodos porque
-optimizan la misma familia de objetivo.
+Medido (`/tmp/medir_circulo_gn.py`, hueco 60°): converge en **1–3 iteraciones**.
+
+Corrección medida después (20 semillas por caso, anillos de 800 puntos con 0–260° de
+hueco): **en precisión de radio Gauss-Newton y Kåsa son indistinguibles** — σ=1, hueco 0°:
+`2.87e-02` (Kåsa) vs `2.91e-02` (GN); hueco 210°: `1.21e-01` vs `1.23e-01`. La primera
+medición (`1.02e-02` → `3.2e-03`) era de **una semilla** y no se sostiene como propiedad.
+
+El valor comprobable de `circulo_mc` es otro, y es el que se prueba: en su resultado el
+gradiente de la suma de cuadrados se anula — `‖Jᵀd‖/N = 1.9e-14` frente a `5.1e-03` de
+Kåsa. Es el **óptimo geométrico**, y es lo que se necesita cuando `circulo_robusto` poda de
+forma asimétrica: ahí el sesgo algebraico de Kåsa deja de ser inocuo.
 
 **S2 — `circulo_mc` valida y falla ruidoso, nunca en silencio.**
 Reusa las guardas de `Circulo_simple`: `TypeError` si no es `np.ndarray`, `ValueError` si
@@ -33,7 +40,17 @@ constante:
   inicial se desvía 8 px y su MAD sigue en 0.7 px; una banda de `3·MAD` no acepta nada
   (medido, primera política de `medir2.py`).
 - `piso ← 2·σ̂` con `σ̂ = 1.4826 · MAD(residuales)` recalculado por iteración.
-- `banda ← max(banda · 0.6, piso)`; tope 32 iteraciones.
+- `banda ← max(banda · 0.6, piso)`; la vuelta que filtra ya en el piso es la última; tope
+  32 iteraciones.
+- Tres correcciones que la implementación exigió, todas medidas:
+  - `σ̂` se calcula con residuales **firmados** (`‖p−c‖ − r`) y sobre **todos** los
+    elegibles, no sobre los aceptados. Con residuales absolutos el MAD mide media
+    dispersión y el piso queda en `0.74·σ`: retenía 2682 de 3600. Con el subconjunto
+    aceptado, truncado por la propia banda, se realimenta el cierre: retenía 2366.
+  - `piso ≥ 16 ULPs` de la extensión del conjunto. Con datos exactos el MAD es 0, el piso
+    0, y la banda se cerraba hasta rechazar puntos limpios (332 de 500).
+  - La banda inicial tampoco puede ser más fina que el piso: el cuantil 0.90 de un error
+    gaussiano vale ~1.64σ y recortaba la cola limpia antes de poder aceptarla (450 de 500).
 - Guarda de supervivientes: si los aceptados caen por debajo del 20 % de los iniciales,
   se detiene y devuelve lo último aceptado (`Circulo2.m:18`).
 - `pv = max(res) - min(res)` sobre los aceptados, igual que `circulo_simple.py` y
@@ -45,7 +62,13 @@ constante:
 | Política | Iteraciones | GN internas | Inliers retenidos (de 3000) | Error de radio σ=0.5 / 1 / 2 px |
 |---|---|---|---|---|
 | Heredada `65 → 0.3`, paso `0.1` | 647 | 2757–2789 | 1690 / 956 / 700 | `1.8e-02` / `2.7e-02` / `1.2e-01` |
-| `q90`, `×0.5–0.7`, piso `2σ̂` | 4–12 | 20–46 | 2661–2934 | `2.0e-03`–`2.8e-02` |
+| `q90`, `×0.5–0.7`, piso `2σ̂` (prototipo de medición) | 4–12 | 20–46 | 2661–2934 | `2.0e-03`–`2.8e-02` |
+| **Port final, medido** (`/tmp/verif_real.py`, 3000 inliers + 20 % outliers) | ≤ 32 | — | 2964–2975 | `7.2e-03` / `7.8e-03` / `1.5e-02` |
+
+El port final, con σ=4 px y sin el ruido del prototipo, da `2.1e-02` px de error de radio y
+retiene `2969` puntos; con datos exactos retiene los 500 y acierta el radio a `1e-9`. La
+invariancia de escala es exacta (mismos puntos ×1000: error `0.0` y misma fracción de
+aceptados), que es lo que prueba que no quedó ninguna constante en píxeles.
 
 La banda heredada **no es sólo lenta: es incorrecta**. Su piso de 0.3 px es menor que el
 ruido del sensor, así que en cada imagen descarta inliers reales y el error de radio
@@ -67,8 +90,8 @@ es tarea aparte, cuando exista el panel de ajuste de círculo.
 
 | ID | Tarea | Specs | Ruta | Commit |
 |---|---|---|---|---|
-| T1 | `circulo_mc`: Gauss-Newton centrado, tolerancia y tope | S1, S2 | worker | pendiente |
-| T2 | `circulo_robusto`: poda por banda relativa sobre T1 | S3, S4, S5 | worker | pendiente |
+| T1 | `circulo_mc`: Gauss-Newton centrado, tolerancia y tope | S1, S2 | worker + revisión | en curso (`feat/circulo-robusto`) |
+| T2 | `circulo_robusto`: poda por banda relativa sobre T1 | S3, S4, S5 | worker + revisión | en curso (`feat/circulo-robusto`) |
 | T3 | `Circulo_3P`: círculo exacto por 3 puntos | S6 (fase 1, diferido) | diferido | — |
 
 T3 queda **diferido**: `Circulo_3P.m` sirve al modo interactivo de tres puntos
@@ -93,3 +116,13 @@ use" — T1 y T2 entran, T3 se difiere.
 **L5** (medición, 2026-12-01): la banda heredada de `Circulo2.m` retiene 1690 de 3000
 inliers con σ=0.5 y 700 con σ=2, y su error de radio sube a 0.119 px. La política relativa
 retiene 2661–2934 con 4–12 iteraciones. Números completos en S4.
+
+**L6** (revisión del agente, 2026-12-01): el worker entregó T1 y T2 con la suite verde, pero
+los tests no probaban lo que decían y la poda tenía tres defectos que la suite del worker
+tapaba: (a) `σ̂` salía de los residuales **absolutos** de los **aceptados**, sesgo doble que
+cerraba la banda vuelta tras vuelta (retenía 2682 de 3600); (b) con datos exactos el piso
+caía a 0 y descartaba 168 de 500 puntos limpios; (c) la banda inicial (cuantil 0.90 ≈ 1.64σ)
+recortaba la cola antes de que el piso pudiera aceptarla (450 de 500). Corregido con
+residuales firmados sobre todos los elegibles, piso en ULPs y banda inicial ≥ piso. Los
+tests se reescribieron para probar el óptimo geométrico, la escala estricta, la banda
+relativa al ruido y los datos exactos. Suite completa: 475 passed, 1 skipped, 1 xfailed.

@@ -32,6 +32,10 @@ from .circulo_simple import (
     Circulo_simple,
     UMBRAL_CONDICION_NORMALIZADA,
 )
+from .circulo_robusto import (
+    circulo_mc,
+    circulo_robusto,
+)
 
 __all__ = [
     "find_circle",
@@ -46,6 +50,8 @@ __all__ = [
     "MINIMO_PUNTOS",
     "Circulo_simple",
     "UMBRAL_CONDICION_NORMALIZADA",
+    "circulo_mc",
+    "circulo_robusto",
     "dist_p_recta",
     "euc_space",
     "linea_mc",
