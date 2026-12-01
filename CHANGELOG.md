@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/JoseloCelis/ODIN/compare/v0.4.10...v0.5.0) (2026-12-01)
+
+
+### Features
+
+* **design:** versionar el sistema de diseño y los seis artboards ([#95](https://github.com/JoseloCelis/ODIN/issues/95)) ([3307382](https://github.com/JoseloCelis/ODIN/commit/330738228fc95ce8c53d3eeea8b2e35070f92994))
+
 ## [0.4.10](https://github.com/JoseloCelis/ODIN/compare/v0.4.9...v0.4.10) (2026-11-30)
 
 
