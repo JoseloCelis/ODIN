@@ -1,0 +1,29 @@
+{
+  "arrangement": "grid",
+  "positions": {
+    "02-dashboard-principal.html": {
+      "x": 0,
+      "y": 0
+    },
+    "03-recorte-interactivo.html": {
+      "x": 1520,
+      "y": 0
+    },
+    "04-resultados-pipeline.html": {
+      "x": 3040,
+      "y": 0
+    },
+    "05-pipeline-workflow.html": {
+      "x": 0,
+      "y": 980
+    },
+    "06-interactive-viewer.html": {
+      "x": 1520,
+      "y": 980
+    },
+    "07-operador-compacto.html": {
+      "x": 3040,
+      "y": 980
+    }
+  }
+}

@@ -21,7 +21,7 @@ from pathlib import Path
 
 registro = logging.getLogger(__name__)
 
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from odin.Procesamiento import Geometria
 from odin.bootstrap import run_bootstrap, DisplayValidator, StartupLogger, BootstrapResult
@@ -86,12 +86,6 @@ class OdinMainWindow(Adw.ApplicationWindow):
         header_bar = Adw.HeaderBar.new()
         toolbar_view.add_top_bar(header_bar)
 
-        # Botón abrir archivo (Extremo izquierdo)
-        open_button = Gtk.Button.new_from_icon_name("document-open-symbolic")
-        open_button.set_tooltip_text("Cargar nueva imagen")
-        open_button.connect('clicked', self.show_openDialog)
-        header_bar.pack_start(open_button)
-
         # Botones de control (Extremo derecho)
         menu = Gio.Menu.new()
         menu.append("Cargar Imagen", "win.cargar_imagen")
@@ -105,6 +99,13 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         settings_button = Gtk.Button.new_from_icon_name("emblem-system-symbolic")
         header_bar.pack_end(settings_button)
+
+        # Acción principal de la barra: el mismo control que el de la barra lateral.
+        self.btn_procesar_header = Gtk.Button.new_with_label("⚡ Procesar")
+        self.btn_procesar_header.add_css_class("accent")
+        self.btn_procesar_header.set_tooltip_text("Ejecutar filtro")
+        self.btn_procesar_header.connect("clicked", self.on_process_clicked)
+        header_bar.pack_end(self.btn_procesar_header)
 
         reset_button = Gtk.Button.new_with_label("Volver a Original")
         header_bar.pack_end(reset_button)
@@ -248,6 +249,14 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.btn_procesar.set_size_request(120, 40)
         self.btn_procesar.connect("clicked", self.on_process_clicked)
         row_procesar.add_suffix(self.btn_procesar)
+
+        # La acción de la barra sigue la sensibilidad que controla el controlador.
+        self.btn_procesar.bind_property(
+            "sensitive",
+            self.btn_procesar_header,
+            "sensitive",
+            GObject.BindingFlags.SYNC_CREATE,
+        )
 
         grupo_accion_procesar.add(row_procesar)
 
