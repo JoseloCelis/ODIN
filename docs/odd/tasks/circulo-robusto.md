@@ -90,8 +90,8 @@ es tarea aparte, cuando exista el panel de ajuste de círculo.
 
 | ID | Tarea | Specs | Ruta | Commit |
 |---|---|---|---|---|
-| T1 | `circulo_mc`: Gauss-Newton centrado, tolerancia y tope | S1, S2 | worker + revisión | en curso (`feat/circulo-robusto`) |
-| T2 | `circulo_robusto`: poda por banda relativa sobre T1 | S3, S4, S5 | worker + revisión | en curso (`feat/circulo-robusto`) |
+| T1 | `circulo_mc`: Gauss-Newton centrado, tolerancia y tope | S1, S2 | worker + revisión | `427a03e` |
+| T2 | `circulo_robusto`: poda por banda relativa sobre T1 | S3, S4, S5 | worker + revisión | `427a03e` + tests `a2bf75c` |
 | T3 | `Circulo_3P`: círculo exacto por 3 puntos | S6 (fase 1, diferido) | diferido | — |
 
 T3 queda **diferido**: `Circulo_3P.m` sirve al modo interactivo de tres puntos
@@ -126,3 +126,9 @@ recortaba la cola antes de que el piso pudiera aceptarla (450 de 500). Corregido
 residuales firmados sobre todos los elegibles, piso en ULPs y banda inicial ≥ piso. Los
 tests se reescribieron para probar el óptimo geométrico, la escala estricta, la banda
 relativa al ruido y los datos exactos. Suite completa: 475 passed, 1 skipped, 1 xfailed.
+
+**L7** (mutation testing, 2026-12-01): se reintrodujo cada defecto para comprobar que
+algún test lo atrapa. `σ̂` desde residuales absolutos → 2 tests en rojo; sin piso en ULPs →
+1 en rojo; **sin piso en la banda inicial → ningún test en rojo**. Ese hueco se cerró con
+`test_circulo_robusto_banda_inicial_no_recorta_la_cola` (sin el piso: 450 de 500 puntos en
+todas las semillas; con el piso: 468–485). Suite: 476 passed.
