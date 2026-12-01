@@ -86,12 +86,6 @@ class OdinMainWindow(Adw.ApplicationWindow):
         header_bar = Adw.HeaderBar.new()
         toolbar_view.add_top_bar(header_bar)
 
-        # Botón abrir archivo (Extremo izquierdo)
-        open_button = Gtk.Button.new_from_icon_name("document-open-symbolic")
-        open_button.set_tooltip_text("Cargar nueva imagen")
-        open_button.connect('clicked', self.show_openDialog)
-        header_bar.pack_start(open_button)
-
         # Botones de control (Extremo derecho)
         menu = Gio.Menu.new()
         menu.append("Cargar Imagen", "win.cargar_imagen")
