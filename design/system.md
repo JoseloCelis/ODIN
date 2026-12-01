@@ -92,11 +92,13 @@ Escala de 4 px, seis pasos. El board `01` dibuja cada valor como barra de `valor
 
 ## Shadow — sombras (shadow)
 
+Alfas calibrados para fondo `#1A1A1A`: con 5 % y 10 % de negro la sombra bajaba 1 y 2 niveles de 255, imperceptible. Por eso 18 / 28 / 38 %.
+
 | Token | Valor | Uso | Penpot |
 | --- | --- | --- | --- |
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Reposo | `shadow.sm` |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Tarjeta elevada | `shadow.md` |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Diálogo | `shadow.lg` |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.18)` | Reposo | `shadow.sm` |
+| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.28)` | Tarjeta elevada | `shadow.md` |
+| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.38)` | Diálogo | `shadow.lg` |
 | `--shadow-focus` | `0 0 0 2px #3584E4` | Anillo de foco | `shadow.focus` |
 
 ## Borders — bordes (border)
