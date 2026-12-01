@@ -69,6 +69,12 @@ boards no los dibujan, así que quedan inventariados acá:
 | Bordes fuertes | `focus-windows-symbolic` |
 | Bordes | `focus-windows-symbolic` |
 
+Las tres pruebas de `tests/tools/test_gen_mirror.py` fijan los defectos que ya
+aparecieron al regenerar: el orden de `children` es el z-order (nunca se ordena por
+`(y, x)`), las coordenadas de página se restan una sola vez y las sombras se emiten
+con sus desplazamientos y color. Cada prueba se verificó mutando el generador: la
+mutación correspondiente la pone en rojo y sólo a ella.
+
 ## Regenerar los espejos
 
 El generador está versionado: `design/tools/gen_mirror.py`. Recibe por `stdin` la
