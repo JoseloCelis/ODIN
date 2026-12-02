@@ -11,6 +11,9 @@ jobs:
   security:
     runs-on: ubuntu-latest
     env:
+      # Gemini CLI aborts with "not running in a trusted directory" on a fresh
+      # runner: this is the documented headless escape hatch (same as --skip-trust).
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
       # `gh` comes preinstalled on the runner but unauthenticated: without this
       # token the CLI can analyze the diff yet cannot publish the review as a
       # PR comment, which is the whole point of the check.
