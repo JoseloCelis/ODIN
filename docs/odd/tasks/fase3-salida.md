@@ -81,6 +81,14 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
 
 ## Log
 
+- **L16** (corte de entrega, 2026-12-02) — T4 y T5 van en **un solo commit funcional**
+  (`383a9ae`, 778 líneas: 250 de código, 528 de tests) más `00396cf` (tests del XLSX) y
+  `67b8602`/este (documento y espejo). No se parte en rebanadas menores porque las dos
+  mitades se sostienen una a la otra: sin la vista, el controlador llama a
+  `_actualizar_export_sensible()` en cada medición y la ventana falla; sin el
+  controlador, la vista lee `ultima_medicion` en el constructor y falla igual. Forma de
+  entrega: **un PR contra `main`** con los tres commits, sin encadenar.
+
 - **L15** (entrega, 2026-12-02) — **T4 y T5 cableados** en `fase3/04-export-cableado`
   (issue #119). Ítem «Exportar mediciones» en el `MenuButton` existente, `GtkFileDialog`
   con el nombre de `nombre_sugerido` y acción `win.exportar_mediciones` insensible sin
