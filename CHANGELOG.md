@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/JoseloCelis/ODIN/compare/v0.6.0...v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **Ajustes:** agregar MedicionCirculo con radio ajustado y calidad ([43da9be](https://github.com/JoseloCelis/ODIN/commit/43da9bec7283bb35e7a2e77cda8035f80d1f89fc))
+* **Ajustes:** agregar MedicionCirculo con radio ajustado y calidad ([7db7bb8](https://github.com/JoseloCelis/ODIN/commit/7db7bb8d3a00d59d7ed521e1202456d96985a3b3))
+
 ## [0.6.0](https://github.com/JoseloCelis/ODIN/compare/v0.5.0...v0.6.0) (2026-12-02)
 
 
