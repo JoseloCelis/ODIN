@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/JoseloCelis/ODIN/compare/v0.8.0...v0.9.0) (2026-12-02)
+
+
+### Features
+
+* **utils:** exportar mediciones a XLSX ([2a707c3](https://github.com/JoseloCelis/ODIN/commit/2a707c336f57396a2d8f06c1b9b970fbf9ad1874))
+* **utils:** exportar mediciones a XLSX ([43ebbd8](https://github.com/JoseloCelis/ODIN/commit/43ebbd8a1ffa45fa84bc3958b3b63e6cb8b237c2))
+
 ## [0.8.0](https://github.com/JoseloCelis/ODIN/compare/v0.7.0...v0.8.0) (2026-12-02)
 
 
