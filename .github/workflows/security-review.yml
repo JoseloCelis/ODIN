@@ -1,0 +1,31 @@
+name: Security Review
+
+permissions:
+  pull-requests: write  # Needed to comment on the PR
+  contents: read
+
+on:
+  pull_request:
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    env:
+      # `gh` comes preinstalled on the runner but unauthenticated: without this
+      # token the CLI can analyze the diff yet cannot publish the review as a
+      # PR comment, which is the whole point of the check.
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+
+      - uses: google-github-actions/run-gemini-cli@v0
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          prompt: |
+            Review the pull request diff strictly for security vulnerabilities
+            (injection, auth flaws, exposed secrets, insecure dependencies, etc.).
+            Read the full diff with `gh pr diff ${{ github.event.pull_request.number }}`.
+            Post your findings as a PR comment with `gh pr comment`, categorized by severity.
