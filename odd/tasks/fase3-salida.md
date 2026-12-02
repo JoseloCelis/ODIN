@@ -56,7 +56,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | ID | Qué | Specs | Ruta | Commit |
 |----|-----|-------|------|--------|
 | T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` |
-| T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | — |
+| T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` |
 | T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | — |
 | T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — |
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — |
@@ -99,6 +99,14 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
   para instalar; **ninguno está instalado** y el sandbox no tiene `sudo`
   (`interactive authentication is required`). Mientras falte, el CSV funciona y
   el test del XLSX se saltea por `importorskip`.
+- **L11** (evidencia) — Mutation testing del escritor, tres mutaciones y el
+  resultado medido: quitar CRLF deja **7 tests en rojo**; quitar la guarda de
+  tipo deja **1 en rojo**; quitar la normalización de `-0.000` dejó **0 en
+  rojo**, o sea que el test no probaba nada (usaba `pv=abs(valor)`, siempre
+  positivo) — se reescribió con una coordenada negativa que redondea a cero y
+  pasó a dar 3 en rojo. Segundo defecto del mismo tipo: los tests de fin de
+  línea leían con `Path.read_text`, que traduce CRLF a LF y escondía justo el
+  contrato; ahora leen bytes.
 - **L10** (evidencia) — Corte de la primera rebanada: T1 en un commit de 623
   líneas añadidas en 7 archivos (140 del modelo, 247 de tests, 111 del documento
   y su espejo, 8 de exports). El SHA queda en el PR y en `git log --grep`, no en
