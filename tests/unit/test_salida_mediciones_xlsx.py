@@ -155,15 +155,25 @@ def test_escribe_cabecera_y_una_fila_de_linea(tmp_path):
     assert datos[4] == "58.373"
 
 
-def test_los_numeros_son_numeros_y_no_texto(tmp_path):
-    destino = tmp_path / "circulos.xlsx"
-    escribir_circulos_xlsx(circulo(), procedencia_automatica(), destino)
+@pytest.mark.parametrize(
+    ("escribir", "medicion", "columnas_de_texto"),
+    [
+        (escribir_circulos_xlsx, circulo, 3),
+        (escribir_lineas_xlsx, trazo, 3),
+    ],
+    ids=["circulos", "lineas"],
+)
+def test_los_numeros_son_numeros_y_no_texto(tmp_path, escribir, medicion, columnas_de_texto):
+    """Un número escrito como texto no se puede sumar en Excel; se verifica en las dos geometrías."""
+    destino = tmp_path / "medicion.xlsx"
+    escribir(medicion(), procedencia_automatica(), destino)
 
     with _paquete(destino) as paquete:
         tipos = [tipo for tipo, _, _ in _fila(paquete, 2)]
 
-    assert tipos[:3] == ["s", "s", "s"], "texto: fecha, imagen y origen"
-    assert all(tipo is None for tipo in tipos[3:]), "los números no llevan atributo de tipo"
+    texto = tipos[:columnas_de_texto]
+    assert texto == ["s"] * columnas_de_texto, "texto: fecha, imagen y origen"
+    assert all(tipo is None for tipo in tipos[columnas_de_texto:]), "los números no llevan atributo de tipo"
 
 
 def test_el_formato_de_los_numeros_es_de_tres_decimales(tmp_path):
