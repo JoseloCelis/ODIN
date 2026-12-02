@@ -58,15 +58,14 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` | **hecho** — #114 (`43da9be`, v0.7.0). El tipo existe pero **no está cableado**: nadie lo construye en producción todavía (lo cablea T5). |
 | T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` | **hecho** — #115 (`d2556f3`, v0.8.0) |
 | T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` | **hecho** — #122 (`2a707c3`, v0.9.0), dos commits: implementación y arreglo del test |
-| T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — | pendiente (issue #119) |
-| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — | pendiente (issue #119) |
+| T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | `feat(UI): agregar la exportación de mediciones al menú` | **hecho** — issue #119. En GTK4 la sensibilidad de un ítem de `Gio.Menu` se cambia en su `Gio.SimpleAction` (`set_enabled`), no en el ítem; el ítem sigue a su acción. |
+| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119. La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — | pendiente (issue #120) |
 
-**Lo que hoy se puede hacer y lo que no**: la capa de salida sabe escribir un CSV y un
-`.xlsx` a partir de una medición, y está probada; lo que **no** existe todavía es el camino
-de la app hasta ella. En términos del producto: la aplicación mide como antes y **no
-exporta nada**. Cualquier nota que anuncie «exportación de mediciones» antes de T4-T5 está
-adelantando trabajo no entregado.
+**Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
+guarda la medición tipada con su procedencia y la exporta a CSV o `.xlsx` desde el menú—
+pero **sólo la última medición de la sesión**: no hay histórico, panel ni export por lotes
+(eso es #58). Sin medición el ítem del menú está insensible y no se abre ningún diálogo.
 
 - **S13** — Patrón descubierto para el círculo: en
   `src/data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
@@ -82,6 +81,22 @@ adelantando trabajo no entregado.
 
 ## Log
 
+- **L15** (entrega, 2026-12-02) — **T4 y T5 cableados** en `fase3/04-export-cableado`
+  (issue #119). Ítem «Exportar mediciones» en el `MenuButton` existente, `GtkFileDialog`
+  con el nombre de `nombre_sugerido` y acción `win.exportar_mediciones` insensible sin
+  medición (`set_enabled`, despachado con `GLib.idle_add` desde el hilo de fondo).
+  La ruta de rectas del arranque anterior no pasaba un `MedicionTrazo`; ahora ambas
+  usan `medir_trazo`, la única construcción del repo. **Efecto colateral deliberado**:
+  `_registrar_acciones()` no se llamaba en `main`, así que los ítems «Cargar Imagen» y
+  «Acerca de...» del menú estaban inertes; montar el menú con acciones vivas los activa.
+  Dos tests débiles de XLSX endurecidos (el de tipos ahora lee la fila; el de CSV usa
+  `csv.reader`), mutación comprobada: 1 en rojo. Suite: **595 passed, 1 skipped, 1 xfailed**.
+- **L14** (decisión, 2026-12-02) — La cobertura angular del círculo se calcula con el
+  **centro del ajuste de Kåsa** —el que se escribe en el archivo— y no con el centro de
+  Hough, que sólo ancla la búsqueda y `validar_anillo`. La medición se guarda en el marco
+  de la **imagen completa** (centro y puntos trasladados juntos) porque el operador lee
+  coordenadas de la imagen, no del recorte; los ángulos son invariantes al traslado, así
+  que calcular antes o después da lo mismo.
 - **L13** (evidencia) — Revisión pedida por el usuario («¿estás seguro que T3
   quedó terminado?»): no lo estaba. El test que comprueba que los números se
   escriben como números cubría **sólo círculos**; en líneas, declarar
