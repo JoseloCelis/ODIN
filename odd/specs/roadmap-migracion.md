@@ -89,10 +89,16 @@ los algoritmos con valor ya están portados con mejor calidad que el original.
 
 ## S4 — Fase 3: salida y medición
 
-**Estado: pendiente.** `Escribe.m` (59 líneas) y los `fprintf` de `circle_detector.m`
-(export por línea de `r`, `pv`, `x`, `y`, y el bloque de `PLineas` con los anchos) son hoy
-la única salida real del original: un archivo de texto tabulado. En la app no existe
-equivalente; los boards de diseño lo marcan `PROPUESTA` justamente por eso.
+**Estado: en curso — la capa de salida está entregada; falta el disparo en la UI.**
+La especificación de la fase es `odd/tasks/fase3-salida.md` (S1-S13, T1-T6). Entregado:
+`MedicionCirculo` (#114, `43da9be`, v0.7.0), escritores CSV (#115, `d2556f3`, v0.8.0) y
+XLSX (#122, `2a707c3`, v0.9.0). **La aplicación todavía no exporta nada**: falta el ítem de
+export en el `MenuButton` con su diálogo (T4, #119), el cableado de `_rama_circulo` y
+`_rama_recta` a la capa de salida (T5, #119) y la verificación del círculo contra patrón
+(T6, #120). Del original, `Escribe.m` (59 líneas) y los `fprintf` de `circle_detector.m`
+(export de `r`, `pv`, `x`, `y` y el bloque de `PLineas`) dejan de ser la referencia: el
+esquema del port ya está fijado en las columnas de los escritores. Los boards de diseño
+marcan el export como `PROPUESTA` y seguirá así hasta que T4-T5 entren.
 
 ## S5 — Fase 4: momentos de Zernike
 

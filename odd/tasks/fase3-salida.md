@@ -53,14 +53,20 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 
 ## Tasks
 
-| ID | Qué | Specs | Ruta | Commit |
-|----|-----|-------|------|--------|
-| T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` |
-| T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` |
-| T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` |
-| T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — |
-| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — |
-| T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — |
+| ID | Qué | Specs | Ruta | Commit | Estado |
+|----|-----|-------|------|--------|--------|
+| T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` | **hecho** — #114 (`43da9be`, v0.7.0). El tipo existe pero **no está cableado**: nadie lo construye en producción todavía (lo cablea T5). |
+| T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` | **hecho** — #115 (`d2556f3`, v0.8.0) |
+| T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` | **hecho** — #122 (`2a707c3`, v0.9.0), dos commits: implementación y arreglo del test |
+| T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — | pendiente (issue #119) |
+| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — | pendiente (issue #119) |
+| T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — | pendiente (issue #120) |
+
+**Lo que hoy se puede hacer y lo que no**: la capa de salida sabe escribir un CSV y un
+`.xlsx` a partir de una medición, y está probada; lo que **no** existe todavía es el camino
+de la app hasta ella. En términos del producto: la aplicación mide como antes y **no
+exporta nada**. Cualquier nota que anuncie «exportación de mediciones» antes de T4-T5 está
+adelantando trabajo no entregado.
 
 - **S13** — Patrón descubierto para el círculo: en
   `src/data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
@@ -76,6 +82,16 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 
 ## Log
 
+- **L13** (evidencia) — Revisión pedida por el usuario («¿estás seguro que T3
+  quedó terminado?»): no lo estaba. El test que comprueba que los números se
+  escriben como números cubría **sólo círculos**; en líneas, declarar
+  `ancho_px` como texto no rompía ninguna aserción de tipo, y el único test que
+  fallaba lo hacía de rebote, porque el camino de texto no redondea y el valor
+  salía crudo (`58.3727` en vez de `58.373`). Mutación medida antes del arreglo:
+  **1 en rojo**; con el test parametrizado por geometría, **2 en rojo**, uno de
+  ellos `test_los_numeros_son_numeros_y_no_texto[lineas]`. Arreglo en `9888ce5`.
+  Entrega final de la fase hasta aquí: #114 → `43da9be` (v0.7.0), #115 →
+  `d2556f3` (v0.8.0), #122 → `2a707c3` (v0.9.0). T4-T6 siguen pendientes.
 - **L1** — «vamos con la Fase 3. me interesa primero saber que generaba
   circle_detector.m a partir del %%Guarda, antes de decidir nada».
 - **L2** — «Pasame un prompt para comenzar de nuevo porque estamos perdiendo
@@ -94,11 +110,14 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 - **L6** — «Como podemos saber que estamos procesando: lineas o circulos, cada
   archivo de salida debe ser unico no deben estar mezclados».
 - **L7** (evidencia) — Salida elegida: CSV canónico **+ `.xlsx` con
-  **XlsxWriter**». Estado medido con `apt-cache policy`: `python3-xlsxwriter`
-  3.1.9, `python3-openpyxl` 3.1.5 y `python3-pandas` 2.3.3 están disponibles
-  para instalar; **ninguno está instalado** y el sandbox no tiene `sudo`
-  (`interactive authentication is required`). Mientras falte, el CSV funciona y
-  el test del XLSX se saltea por `importorskip`.
+  **XlsxWriter**. Estado original medido con `apt-cache policy` el 2026-12-01:
+  `python3-xlsxwriter` 3.1.9, `python3-openpyxl` 3.1.5 y `python3-pandas` 2.3.3
+  disponibles pero **ninguno instalado**, y el sandbox sin `sudo`
+  (`interactive authentication is required`). **Actualizado 2026-12-02**: el
+  usuario instaló `python3-xlsxwriter` 3.1.9-2build1, así que el `.xlsx` se
+  escribe de verdad; `openpyxl` y `pandas` quedan descartados y no se instalan.
+  El `importorskip` del test sigue como red para un entorno sin la librería, no
+  como estado actual.
 - **L12** (evidencia) — T3, dos decisiones que no estaban escritas en la
   especificación y hubo que tomar al implementar:
   (a) **el libro guarda el número ya redondeado a tres decimales**, no el crudo.
