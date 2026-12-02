@@ -20,7 +20,7 @@ gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 import numpy as np
 import pytest
-from gi.repository import Gdk
+from gi.repository import Gdk, GLib
 
 from odin.Ajustes import MedicionTrazo
 from odin.bootstrap import StartupLogger, run_bootstrap
@@ -68,6 +68,13 @@ def _accion(win: OdinMainWindow):
 
 
 # --- existencia y sensibilidad (S5, S10) -----------------------------------
+
+
+def _drenar_idles() -> None:
+    """Ejecuta los callbacks pendientes de `GLib.idle_add` sin bucle."""
+    contexto = GLib.MainContext.default()
+    while contexto.iteration(False):
+        pass
 
 
 def test_la_accion_de_export_existe_en_la_ventana() -> None:
@@ -183,3 +190,52 @@ def test_sin_medicion_no_se_abre_el_dialogo(
     )
 
     win.on_exportar_mediciones(None, None)
+
+
+# --- R4: una corrida sin medición no deja la de la anterior ----------------
+
+
+def test_tras_una_corrida_sin_medicion_el_item_vuelve_a_insensible() -> None:
+    """R4: la medición de la corrida anterior no sobrevive a una corrida que
+    no midió (S10). La corrida real termina en fallo reportado —Hough no
+    encuentra rectas— y deja el menú sin nada exportable.
+    """
+    win = _ventana()
+    _medir(win)
+    win._actualizar_export_sensible()
+    assert _accion(win).get_enabled() is True
+
+    # Doble del pipeline para que la corrida termine sin medición, a
+    # determinismo: bordes con un solo punto y Hough de rectas sin candidatas.
+    controlador = win.controller
+    controlador.ruta_imagen = "/tmp/sin_medicion.bmp"
+    controlador.current_image = np.zeros((12, 12))
+    ceros = np.zeros((12, 12))
+    bordes = np.zeros((12, 12))
+    bordes[2, 3] = 1.0
+    controlador.handle = SimpleNamespace(matriz_a_pixbuf=lambda _matriz: None)
+    controlador.kernelSeparable = SimpleNamespace(
+        DerivGauss=lambda _img, _sigma: (ceros, ceros)
+    )
+    controlador.MagnitudGradiente = SimpleNamespace(
+        MagFase=lambda _gx, _gy: (ceros, ceros)
+    )
+    controlador.NonMaxSup = SimpleNamespace(
+        LinearInterpolation=lambda *_args: ceros,
+        DobleThreshold=lambda *_args: (ceros, ceros),
+    )
+    controlador.Otsu = SimpleNamespace(
+        umbralRosinYOtsu=lambda *_args, **_kwargs: (0.5, 0.6)
+    )
+    controlador.DoubleTh = SimpleNamespace(EdgeTrack_Hyst=lambda *_args: bordes)
+    controlador.HoughLineas = SimpleNamespace(hough_lineas=lambda *_args: None)
+    win.mostrar_alerta = lambda *_args, **_kwargs: None
+
+    controlador.establecer_geometria(1)  # Recta
+    controlador._tarea_pesada_computacional()
+    _drenar_idles()
+
+    assert controlador.ultima_medicion is None
+    assert controlador.ultima_procedencia is None
+    assert controlador.nombre_sugerido_exportacion("csv") is None
+    assert _accion(win).get_enabled() is False

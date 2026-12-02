@@ -129,6 +129,12 @@ class OdinController:
     No contiene lógica matemática ni renderizado de widgets.
     """
 
+    # Estado de exportación (T4-T5). Se declara también en la clase, además
+    # de fijarlo en `__init__`: `_tarea_pesada_computacional` lo consulta al
+    # arrancar y los dobles de test construyen el controlador sin `__init__`.
+    ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
+    ultima_procedencia: Procedencia | None = None
+
     def __init__(self, bootstrap_result: BootstrapResult, logger: Any, main_window: OdinMainWindow) -> None:
         self.bootstrap_result = bootstrap_result
         self.logger = logger
@@ -211,8 +217,7 @@ class OdinController:
                 registro.info("Ruta del archivo: %s", file.get_path())
                 # La medición anterior pertenecía a otra imagen: sin medición
                 # para esta, el ítem de export queda insensible (S10).
-                self.ultima_medicion = None
-                self.ultima_procedencia = None
+                self._olvidar_medicion()
                 self.main_window._actualizar_export_sensible()
                 is_error, message, self.image_loaded = self.handle.load_GrayImage(
                     self, self.ruta_imagen
@@ -249,6 +254,16 @@ class OdinController:
 
     def _tarea_pesada_computacional(self) -> None:
         """Ejecuta la matemática pesada en un hilo de fondo."""
+        # La medición de la corrida anterior describe la pantalla que esta
+        # corrida va a reemplazar: si no llega a medir —fallo reportado,
+        # geometría indeterminada, trazo sin orillas medibles— no queda nada
+        # viejo exportable y el ítem vuelve a insensible (S10, R4). Sólo se
+        # despacha la sensibilidad si había algo que olvidar, y siempre por
+        # `GLib.idle_add` porque esto corre en el hilo de fondo (§6.3).
+        if self.ultima_medicion is not None or self.ultima_procedencia is not None:
+            self._olvidar_medicion()
+            GLib.idle_add(self.main_window._actualizar_export_sensible)
+
         try:
             registro.debug("Hilo secundario: Iniciando convoluciones...")
             resultadosProcesamiento = {}
@@ -459,9 +474,7 @@ class OdinController:
         # La medición se guarda en el marco de la imagen completa: centro y
         # puntos se trasladan juntos para que `MedicionCirculo` quede
         # autoconsistente.
-        desplazamiento = np.array(
-            [self.main_window.xRecorte, self.main_window.yRecorte], dtype=float
-        )
+        desplazamiento = self._desplazamiento_recorte()
         medicion = MedicionCirculo(
             centro=np.array([x, y]) + desplazamiento,
             radio_ajustado=float(radio_ajustado),
@@ -474,6 +487,49 @@ class OdinController:
 
         self._guardar_medicion(medicion, plan)
         return True
+
+    def _desplazamiento_recorte(self) -> np.ndarray:
+        """Desplazamiento del marco del recorte al de la imagen completa.
+
+        `recortar_imagen` sólo define `xRecorte`/`yRecorte` cuando el modo es
+        de recorte y hubo un arrastre: en imagen completa no existen y el
+        desplazamiento es cero. Es la única definición del marco y la
+        comparten las ramas de círculo y de recta.
+        """
+        return np.array(
+            [
+                float(getattr(self.main_window, "xRecorte", 0)),
+                float(getattr(self.main_window, "yRecorte", 0)),
+            ],
+            dtype=float,
+        )
+
+    def _trasladar_trazo_a_imagen_completa(
+        self, medicion: MedicionTrazo
+    ) -> MedicionTrazo:
+        """Devuelve el trazo medido en el marco de la imagen completa (S4).
+
+        `medir_trazo` trabaja en el marco del recorte: `puntos_borde`, `Gx`,
+        `Gy` y `DetectedEdges` salen de `current_image`, que es la matriz
+        recortada. Como en la rama del círculo, centro y puntos se trasladan
+        juntos con el desplazamiento del recorte, de modo que ambas
+        geometrías describen las coordenadas del operador. Sin recorte el
+        desplazamiento es nulo y se devuelve la misma medición, sin copia.
+        """
+        desplazamiento = self._desplazamiento_recorte()
+        if not np.any(desplazamiento):
+            return medicion
+        salto = np.array(
+            [desplazamiento[0], desplazamiento[1], 0.0, 0.0], dtype=float
+        )
+        return MedicionTrazo(
+            linea_a=medicion.linea_a + salto,
+            linea_b=medicion.linea_b + salto,
+            ancho=medicion.ancho,
+            centro=medicion.centro + salto,
+            puntos_a=medicion.puntos_a + desplazamiento,
+            puntos_b=medicion.puntos_b + desplazamiento,
+        )
 
     def _rama_recta(
         self,
@@ -554,6 +610,9 @@ class OdinController:
         )
 
         if medicion is not None:
+            # En el marco de la imagen completa, como el círculo (S4): el
+            # subtítulo del resultado y el archivo exportado dicen lo mismo.
+            medicion = self._trasladar_trazo_a_imagen_completa(medicion)
             # Mostrar ancho y centro del trazo
             registro.info(
                 "Trazo: ancho %.2f px; centro rho %.1f px theta %.3f rad",
@@ -610,6 +669,10 @@ class OdinController:
             sobrevivientes, gx_sobrevivientes, gy_sobrevivientes, theta
         )
         if medicion_fallback is not None:
+            # Mismo marco de imagen completa que la rama del trazo (S4).
+            medicion_fallback = self._trasladar_trazo_a_imagen_completa(
+                medicion_fallback
+            )
             registro.info(
                 "Trazo (fallback): ancho %.2f px; centro rho %.1f px",
                 medicion_fallback.ancho,
@@ -642,6 +705,17 @@ class OdinController:
         self._actualizando_diametro = True
         self.main_window.row_diametro.get_adjustment().set_value(valor)
         self._actualizando_diametro = False
+
+    def _olvidar_medicion(self) -> None:
+        """Vacía la medición guardada: ya no describe lo que está en pantalla.
+
+        Lo comparten la carga de otra imagen (hilo principal) y el inicio de
+        una corrida de proceso (hilo de fondo); quien lo llama despacha
+        después la sensibilidad del ítem por el hilo que le corresponde
+        (AGENTS.md §6.3).
+        """
+        self.ultima_medicion = None
+        self.ultima_procedencia = None
 
     def _guardar_medicion(
         self,
