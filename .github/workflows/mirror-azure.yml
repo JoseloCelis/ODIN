@@ -39,4 +39,11 @@ jobs:
 
           ssh-keyscan -t rsa ssh.dev.azure.com >> ~/.ssh/known_hosts
 
-          git push "$AZURE_SSH_URL" --mirror --force
+          # Espejo explícito. `--mirror` empujaba también refs/remotes/origin/*, que Azure
+          # DevOps no muestra como ramas: sólo main viajaba como rama real y el resto quedaba
+          # como refs huérfanos. Con estos refspecs cada rama de GitHub llega como rama real
+          # (--prune borra allá lo que ya no existe acá, sin materializar ramas locales, que
+          # fallaría sobre la rama ya chequeada por el checkout).
+          git push "$AZURE_SSH_URL" --force --prune \
+            "refs/remotes/origin/*:refs/heads/*" \
+            "refs/tags/*:refs/tags/*"
