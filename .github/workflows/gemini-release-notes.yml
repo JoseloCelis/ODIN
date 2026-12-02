@@ -93,7 +93,7 @@ jobs:
                   }]
                 }],
                 generationConfig: {
-                  temperature: 0.2
+                  temperature: 0.5
                 }
               }')
 
