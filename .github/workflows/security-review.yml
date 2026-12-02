@@ -14,47 +14,44 @@ jobs:
     # required, so the job is bounded.
     timeout-minutes: 10
     env:
-      # Gemini CLI aborts with "not running in a trusted directory" on a fresh
-      # runner: this is the documented headless escape hatch (same as --skip-trust).
-      GEMINI_CLI_TRUST_WORKSPACE: "true"
-      # `gh` comes preinstalled on the runner but unauthenticated: without this
-      # token the CLI can analyze the diff yet cannot publish the review as a
-      # PR comment, which is the whole point of the check.
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          fetch-depth: 2
+          fetch-depth: 1
 
-      - uses: google-github-actions/run-gemini-cli@v0
-        with:
-          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
-          # El modelo por defecto devolvió 503 «high demand» en los tres intentos
-          # del run 46794953387 (8 minutos y fallo). flash-lite es el que ya usa
-          # gemini-release-notes.yml en este repo y responde de forma estable.
-          gemini_model: gemini-3.5-flash-lite
-          prompt: |
-            Review the pull request diff strictly for security vulnerabilities
-            (injection, auth flaws, exposed secrets, insecure dependencies, etc.).
-            Read the full diff with `gh pr diff ${{ github.event.pull_request.number }}`.
-            Post your findings as a PR comment with `gh pr comment`, categorized by severity.
+      # GitHub no expone los secretos del repo a workflows de `pull_request`
+      # disparados desde un fork: ahí no hay GEMINI_API_KEY que usar. La revisión
+      # se omite con un aviso en vez de fallar por una clave que nunca llegó.
+      - name: ¿El PR viene de un fork?
+        id: origen
+        run: |
+          if [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ]; then
+            echo "externo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "externo=true" >> "$GITHUB_OUTPUT"
+          fi
 
-            Then write the verdict to a file named security-verdict.json in the
-            workspace root, with exactly this shape and no other keys:
+      - name: Traer el diff del PR
+        if: steps.origen.outputs.externo == 'false'
+        run: gh pr diff "${{ github.event.pull_request.number }}" > pr.diff
 
-              {"critical": 0, "summary": "one line"}
-
-            `critical` is the number of CRITICAL severity findings you reported
-            (0 when there are none). This file is the only thing the gate reads,
-            so it must exist even when the diff is clean.
-            Write `summary` and each finding in Spanish.
+      # Una sola llamada a la API por modelo. El CLI agéntico de Gemini gasta la
+      # cuota de free tier (250 000 tokens de entrada por minuto) en esquemas de
+      # herramientas y falla con 429 en runs consecutivos (46796102463,
+      # 46796651930); acá sólo viaja el diff.
+      - name: Revisar con Gemini (modelos en cascada)
+        if: steps.origen.outputs.externo == 'false'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/security_review.py pr.diff
 
       # El comentario NO lo publica el agente: en el run 46796102463 escribió el
-      # veredicto y omitió `gh pr comment`. Este paso lo hace siempre y en el
-      # mismo orden, antes de decidir el portón, para que un fallo del check
-      # tenga su explicación en el PR.
+      # veredicto y omitió `gh pr comment`. Este paso lo hace siempre y antes de
+      # decidir el portón, para que un fallo del check tenga su explicación.
       - name: Publicar el veredicto y decidir el portón
+        if: steps.origen.outputs.externo == 'false'
         run: |
           if [ ! -f security-verdict.json ]; then
             echo "::error::El revisor no dejó security-verdict.json: no hay veredicto que evaluar."
@@ -92,3 +89,8 @@ jobs:
             echo "::error::El revisor reportó $veredicto hallazgo(s) crítico(s); ver el comentario del PR."
             exit 1
           fi
+
+      - name: Avisar que el PR externo no se revisó
+        if: steps.origen.outputs.externo == 'true'
+        run: |
+          echo "::notice::PR desde un fork: la revisión de seguridad se omite porque los secretos del repo no se exponen a ese evento."
