@@ -1,3 +1,14 @@
+# OBSOLETO (2026-12-02): este pipeline ya no es el CI del proyecto.
+#
+# El CI real es GitHub Actions (.github/workflows/ci-odin.yml). AGENTS.md §9 define
+# Azure DevOps como espejo READ-ONLY escrito por mirror-azure.yml: no aloja trabajo,
+# ramas de larga vida ni PRs. Este archivo se conserva versionado para no romper un
+# pipeline que pueda seguir definido del lado de Azure DevOps; si se confirma que allá
+# no queda ninguno, se borra.
+#
+# Antes de reactivarlo: revisar que las acciones y la imagen ghcr.io/joselocelis/odin-ci
+# sigan existiendo, y que `rama-Hybrida` (borrada del repo) no sea necesaria.
+
 trigger:
   branches:
     include:
