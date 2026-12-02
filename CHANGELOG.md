@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.0](https://github.com/JoseloCelis/ODIN/compare/v0.5.0...v0.6.0) (2026-12-02)
+
+
+### Features
+
+* **ajustes:** agregar circulo_mc con Gauss-Newton geométrico ([7e00c5a](https://github.com/JoseloCelis/ODIN/commit/7e00c5ad41a3b7705dc4d6eace197c53478d3171))
+* **ajustes:** agregar circulo_mc con Gauss-Newton geométrico (Fase 1/3) ([345f252](https://github.com/JoseloCelis/ODIN/commit/345f25295fd5882bef2a051102e945411c365a40))
+
 ## [0.5.0](https://github.com/JoseloCelis/ODIN/compare/v0.4.10...v0.5.0) (2026-12-01)
 
 
