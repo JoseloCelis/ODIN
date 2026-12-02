@@ -48,11 +48,13 @@ jobs:
             `critical` is the number of CRITICAL severity findings you reported
             (0 when there are none). This file is the only thing the gate reads,
             so it must exist even when the diff is clean.
+            Write `summary` and each finding in Spanish.
 
-      # The reviewer's exit code says nothing about what it found: it fails only
-      # when the CLI itself breaks. This step turns the verdict file into the
-      # gate, and fails closed when the file is missing or unreadable.
-      - name: Fallar si hay hallazgos críticos
+      # El comentario NO lo publica el agente: en el run 46796102463 escribió el
+      # veredicto y omitió `gh pr comment`. Este paso lo hace siempre y en el
+      # mismo orden, antes de decidir el portón, para que un fallo del check
+      # tenga su explicación en el PR.
+      - name: Publicar el veredicto y decidir el portón
         run: |
           if [ ! -f security-verdict.json ]; then
             echo "::error::El revisor no dejó security-verdict.json: no hay veredicto que evaluar."
@@ -75,7 +77,17 @@ jobs:
               ;;
           esac
           echo "Hallazgos críticos: $veredicto"
-          echo "Resumen: $(jq -r '.summary // "(sin resumen)"' security-verdict.json)"
+
+          {
+            echo "## Revisión de seguridad automática"
+            echo
+            echo "**Hallazgos críticos:** $veredicto"
+            echo
+            jq -r '.summary // "(sin resumen)"' security-verdict.json
+          } > comentario.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file comentario.md \
+            || echo "::warning::No se pudo publicar el comentario en el PR."
+
           if [ "$veredicto" -gt 0 ]; then
             echo "::error::El revisor reportó $veredicto hallazgo(s) crítico(s); ver el comentario del PR."
             exit 1
