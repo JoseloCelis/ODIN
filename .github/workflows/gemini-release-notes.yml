@@ -77,7 +77,22 @@ jobs:
             LIMITE="-n 50"
           fi
 
-          ARCHIVOS=$(git log $LIMITE "$RANGO" --pretty=format: --name-only | grep -v '^$' | sort -u)
+          # Un fallo de git log dejaría la lista vacía y el plugin diría «sin cambios en
+          # la interfaz», que es la mentira que este paso existe para impedir.
+          if ! git rev-parse --verify --quiet "${TAG}^{commit}" >/dev/null; then
+            echo "El tag ${TAG} no resuelve a un commit; se aborta sin publicar notas." >&2
+            exit 1
+          fi
+          if ! ARCHIVOS=$(git log $LIMITE "$RANGO" --pretty=format: --name-only); then
+            echo "git log falló para ${RANGO}; se aborta sin publicar notas." >&2
+            exit 1
+          fi
+          ARCHIVOS=$(printf '%s\n' "$ARCHIVOS" | grep -v '^$' | sort -u || true)
+          if [ -z "$ARCHIVOS" ]; then
+            echo "El rango ${RANGO} no devolvió ningún archivo; no hay evidencia de superficie y se aborta." >&2
+            exit 1
+          fi
+
           VISTAS=$(printf '%s\n' "$ARCHIVOS" | grep -cE '^src/odin/views/' || true)
           CONTROL=$(printf '%s\n' "$ARCHIVOS" | grep -cE '^src/odin/controllers/' || true)
           MODELOS=$(printf '%s\n' "$ARCHIVOS" | grep -cE '(^src/odin/(Ajustes|Preprocesamiento|Procesamiento)/models/|^src/odin/utils/)' || true)
@@ -111,17 +126,25 @@ jobs:
           fi
 
           # Los PRs entran a main como merge commit, así que el número sólo vive ahí.
-          mapfile -t PRS < <(git log $LIMITE "$RANGO" --pretty=format:"%s" \
+          # Si el rango no se puede leer, se aborta: un «sin PRs» inventado es peor
+          # que no publicar notas.
+          if ! ASUNTOS=$(git log $LIMITE "$RANGO" --pretty=format:"%s"); then
+            echo "git log falló para ${RANGO}; se aborta sin publicar notas." >&2
+            exit 1
+          fi
+          mapfile -t PRS < <(printf '%s\n' "$ASUNTOS" \
             | grep -oE '^Merge pull request #[0-9]+' \
             | grep -oE '[0-9]+' \
             | sort -un)
 
           : > prs.md
+          FALLIDOS=0
           for N in "${PRS[@]}"; do
             TITLE=$(gh pr view "$N" --json title --jq '.title' 2>/dev/null || true)
             BODY=$(gh pr view "$N" --json body --jq '.body' 2>/dev/null || true)
             if [ -z "${TITLE}${BODY}" ]; then
               echo "PR #$N: sin título ni cuerpo legibles; se omite."
+              FALLIDOS=$((FALLIDOS + 1))
               continue
             fi
             {
@@ -130,6 +153,14 @@ jobs:
               echo
             } >> prs.md
           done
+
+          if [ "${#PRS[@]}" -gt 0 ] && [ ! -s prs.md ]; then
+            echo "Ninguno de los ${#PRS[@]} PR(s) del rango se pudo leer; se aborta sin publicar notas." >&2
+            exit 1
+          fi
+          if [ "$FALLIDOS" -gt 0 ]; then
+            echo "Aviso: ${FALLIDOS} PR(s) del rango quedaron fuera de la entrada."
+          fi
 
           if [ -s prs.md ]; then
             echo "Alcance declarado en ${#PRS[@]} PR(s):"
