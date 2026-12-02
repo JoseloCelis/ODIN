@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/JoseloCelis/ODIN/compare/v0.7.0...v0.8.0) (2026-12-02)
+
+
+### Features
+
+* **utils:** exportar mediciones a CSV por geometría ([d2556f3](https://github.com/JoseloCelis/ODIN/commit/d2556f3827feb5101f24bdcf2427cb23a13f1d6c))
+
 ## [0.7.0](https://github.com/JoseloCelis/ODIN/compare/v0.6.0...v0.7.0) (2026-12-02)
 
 
