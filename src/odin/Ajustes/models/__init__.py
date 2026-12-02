@@ -36,6 +36,9 @@ from .circulo_robusto import (
     circulo_mc,
     circulo_robusto,
 )
+from .medicion_circulo import (
+    MedicionCirculo,
+)
 
 __all__ = [
     "find_circle",
@@ -52,6 +55,7 @@ __all__ = [
     "UMBRAL_CONDICION_NORMALIZADA",
     "circulo_mc",
     "circulo_robusto",
+    "MedicionCirculo",
     "dist_p_recta",
     "euc_space",
     "linea_mc",
