@@ -7,7 +7,7 @@ hypothesis = pytest.importorskip("hypothesis")
 from hypothesis import given, settings  # noqa: E402
 from hypothesis import strategies as st  # noqa: E402
 
-from odin.Ajustes import circulo_mc  # noqa: E402
+from odin.Ajustes import circulo_mc, circulo_robusto  # noqa: E402
 
 
 def anillo(
@@ -87,3 +87,27 @@ def test_prop_no_nan(semilla):
     assert np.all(np.isfinite([x, y, r]))
     assert r > 0.0
 
+
+@settings(max_examples=20, deadline=None)
+@given(
+    radio=st.floats(min_value=20.0, max_value=60.0, allow_nan=False, allow_infinity=False),
+    sigma=st.floats(min_value=0.2, max_value=2.0, allow_nan=False, allow_infinity=False),
+    semilla=st.integers(min_value=0, max_value=2**31 - 1),
+)
+def test_prop_robusto_tolera_outliers(radio, sigma, semilla):
+    """Con 20 % de outliers dentro del disco, el radio se recupera."""
+    generador = np.random.default_rng(semilla)
+    limpio = anillo(100.0, 100.0, radio, 600, sigma, semilla)
+    k = 150
+    angulos = generador.uniform(0.0, 2 * np.pi, k)
+    radios = radio * generador.uniform(0.5, 0.85, k)
+    outliers = np.column_stack(
+        (100.0 + radios * np.cos(angulos), 100.0 + radios * np.sin(angulos))
+    )
+    totales = np.vstack((limpio, outliers))
+
+    _, _, r, aceptados, pv = circulo_robusto(limpio, totales)
+
+    assert abs(r - radio) <= 0.05 * radio
+    assert aceptados.shape[0] >= 0.7 * len(limpio)
+    assert np.isfinite(pv)
