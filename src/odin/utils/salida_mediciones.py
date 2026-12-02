@@ -14,6 +14,10 @@ Contrato (S2, S3, S8, S11):
   - `Procedencia` registra quién decidió la geometría (`operador` o
     `automatico`) y con qué confianza; es lo único que el archivo dice de sí
     mismo además de los valores medidos.
+  - XLSX: mismas columnas y mismos valores, pero con los números como números
+    (formato `0.000` en la celda, no texto) para que el operador pueda sumar
+    una columna en Excel. El import de `xlsxwriter` es perezoso: la aplicación
+    no paga su costo si nadie exporta.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ import csv
 import io
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo
 
@@ -30,6 +35,8 @@ FIN_DE_LINEA = "\r\n"
 DECIMALES = 3
 
 GEOMETRIAS = ("circulos", "lineas")
+
+EXTENSIONES = ("csv", "xlsx")
 
 ORIGENES = ("operador", "automatico")
 
@@ -63,6 +70,41 @@ COLUMNAS_LINEAS = (
     "orilla_b_cos_x",
     "orilla_b_cos_y",
 )
+
+# Un tipo por columna, en el mismo orden que su `COLUMNAS_*`. El test que compara
+# largos impide que las dos listas se desfasen en silencio.
+TIPOS_CIRCULOS = (
+    "texto",
+    "texto",
+    "texto",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+)
+
+TIPOS_LINEAS = (
+    "texto",
+    "texto",
+    "texto",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+    "numero",
+)
+
+FORMATO_DECIMAL = "0.000"
 
 
 @dataclass(frozen=True, slots=True)
@@ -150,6 +192,121 @@ def _escribir(destino: Path | str, columnas: tuple[str, ...], valores: list[str]
     Path(destino).write_text(texto, encoding="utf-8", newline="")
 
 
+def _celdas_circulos(medicion: MedicionCirculo, procedencia: Procedencia) -> list[object]:
+    """Valores de una fila de círculo, en el orden de `COLUMNAS_CIRCULOS`.
+
+    Es la única definición de ese orden: el CSV la formatea y el XLSX la escribe
+    con sus tipos, así que las dos salidas no pueden desfasarse.
+    """
+    return [
+        procedencia.fecha_hora,
+        procedencia.imagen,
+        procedencia.origen,
+        procedencia.confianza,
+        medicion.radio_ajustado,
+        float(medicion.centro[0]),
+        float(medicion.centro[1]),
+        medicion.pv,
+        medicion.cobertura,
+        medicion.hueco_deg,
+    ]
+
+
+def _celdas_lineas(medicion: MedicionTrazo, procedencia: Procedencia) -> list[object]:
+    """Valores de una fila de trazo, en el orden de `COLUMNAS_LINEAS`."""
+    linea_a = medicion.linea_a
+    linea_b = medicion.linea_b
+    centro = medicion.centro
+
+    return [
+        procedencia.fecha_hora,
+        procedencia.imagen,
+        procedencia.origen,
+        procedencia.confianza,
+        medicion.ancho,
+        float(centro[0]),
+        float(centro[1]),
+        float(linea_a[0]),
+        float(linea_a[1]),
+        float(linea_a[2]),
+        float(linea_a[3]),
+        float(linea_b[0]),
+        float(linea_b[1]),
+        float(linea_b[2]),
+        float(linea_b[3]),
+    ]
+
+
+def _a_texto(celdas: list[object]) -> list[str]:
+    """Convierte las celdas al texto del CSV: número con tres decimales, vacío si falta.
+
+    Cualquier valor que no sea texto se formatea como número, así que un
+    `np.float32` que venga del ajuste no se cuela con `str()` y pierde los
+    decimales.
+    """
+    texto: list[str] = []
+    for celda in celdas:
+        if isinstance(celda, str):
+            texto.append(celda)
+        elif celda is None:
+            texto.append("")
+        else:
+            texto.append(_numero(float(celda)))
+    return texto
+
+
+def _cargar_xlsxwriter() -> ModuleType:
+    """Importa `xlsxwriter` sólo cuando alguien exporta.
+
+    Raises:
+        RuntimeError: si el paquete no está instalado en el sistema.
+    """
+    try:
+        import xlsxwriter
+    except ModuleNotFoundError as error:  # pragma: no cover - depende del sistema
+        raise RuntimeError(
+            "exportar a XLSX necesita el paquete del sistema python3-xlsxwriter "
+            "(apt install python3-xlsxwriter)"
+        ) from error
+
+    return xlsxwriter
+
+
+def _escribir_xlsx(
+    destino: Path | str,
+    hoja: str,
+    columnas: tuple[str, ...],
+    tipos: tuple[str, ...],
+    celdas: list[object],
+) -> None:
+    """Escribe una hoja con cabecera y una fila, respetando el tipo de cada columna."""
+    libro = _cargar_xlsxwriter().Workbook(str(destino))
+    try:
+        planilla = libro.add_worksheet(hoja)
+        formato = libro.add_format({"num_format": FORMATO_DECIMAL})
+
+        planilla.write_row(0, 0, list(columnas))
+
+        for columna, (tipo, celda) in enumerate(zip(tipos, celdas, strict=True)):
+            if tipo != "numero":
+                planilla.write_string(1, columna, str(celda))
+                continue
+
+            if celda is None:
+                planilla.write_blank(1, columna, None, formato)
+                continue
+
+            valor = float(celda)
+            # El libro guarda el mismo número que el CSV (tres decimales) y el
+            # formato lo muestra; así las dos salidas no dicen cosas distintas.
+            redondeado = round(valor, DECIMALES)
+            # Un residual de -1e-9 no debe llegar como cero negativo a la celda.
+            planilla.write_number(1, columna, 0.0 if redondeado == 0.0 else redondeado, formato)
+    finally:
+        libro.close()
+
+
+
 def escribir_circulos_csv(
     medicion: MedicionCirculo,
     procedencia: Procedencia,
@@ -167,19 +324,60 @@ def escribir_circulos_csv(
             f"{type(medicion).__name__}"
         )
 
-    valores = [
-        procedencia.fecha_hora,
-        procedencia.imagen,
-        procedencia.origen,
-        _numero(procedencia.confianza),
-        _numero(medicion.radio_ajustado),
-        _numero(medicion.centro[0]),
-        _numero(medicion.centro[1]),
-        _numero(medicion.pv),
-        _numero(medicion.cobertura),
-        _numero(medicion.hueco_deg),
-    ]
+    valores = _a_texto(_celdas_circulos(medicion, procedencia))
     _escribir(destino, COLUMNAS_CIRCULOS, valores)
+
+
+def escribir_circulos_xlsx(
+    medicion: MedicionCirculo,
+    procedencia: Procedencia,
+    destino: Path | str,
+) -> None:
+    """Escribe la medición de un círculo como libro de Excel de una hoja.
+
+    Raises:
+        TypeError: si la medición no es de un círculo.
+        RuntimeError: si `xlsxwriter` no está instalado.
+    """
+    if not isinstance(medicion, MedicionCirculo):
+        raise TypeError(
+            "escribir_circulos_xlsx:: se esperaba MedicionCirculo; recibido "
+            f"{type(medicion).__name__}"
+        )
+
+    _escribir_xlsx(
+        destino,
+        "circulos",
+        COLUMNAS_CIRCULOS,
+        TIPOS_CIRCULOS,
+        _celdas_circulos(medicion, procedencia),
+    )
+
+
+def escribir_lineas_xlsx(
+    medicion: MedicionTrazo,
+    procedencia: Procedencia,
+    destino: Path | str,
+) -> None:
+    """Escribe la medición de un trazo como libro de Excel de una hoja.
+
+    Raises:
+        TypeError: si la medición no es de un trazo.
+        RuntimeError: si `xlsxwriter` no está instalado.
+    """
+    if not isinstance(medicion, MedicionTrazo):
+        raise TypeError(
+            "escribir_lineas_xlsx:: se esperaba MedicionTrazo; recibido "
+            f"{type(medicion).__name__}"
+        )
+
+    _escribir_xlsx(
+        destino,
+        "lineas",
+        COLUMNAS_LINEAS,
+        TIPOS_LINEAS,
+        _celdas_lineas(medicion, procedencia),
+    )
 
 
 def escribir_lineas_csv(
@@ -198,31 +396,11 @@ def escribir_lineas_csv(
             f"{type(medicion).__name__}"
         )
 
-    linea_a = medicion.linea_a
-    linea_b = medicion.linea_b
-    centro = medicion.centro
-
-    valores = [
-        procedencia.fecha_hora,
-        procedencia.imagen,
-        procedencia.origen,
-        _numero(procedencia.confianza),
-        _numero(medicion.ancho),
-        _numero(centro[0]),
-        _numero(centro[1]),
-        _numero(linea_a[0]),
-        _numero(linea_a[1]),
-        _numero(linea_a[2]),
-        _numero(linea_a[3]),
-        _numero(linea_b[0]),
-        _numero(linea_b[1]),
-        _numero(linea_b[2]),
-        _numero(linea_b[3]),
-    ]
+    valores = _a_texto(_celdas_lineas(medicion, procedencia))
     _escribir(destino, COLUMNAS_LINEAS, valores)
 
 
-def nombre_sugerido(geometria: str, imagen: str, marca: str) -> str:
+def nombre_sugerido(geometria: str, imagen: str, marca: str, extension: str = "csv") -> str:
     """Nombre de archivo propuesto: geometría, imagen y marca temporal.
 
     El nombre declara la geometría porque el archivo no la mezcla: es el único
@@ -232,6 +410,7 @@ def nombre_sugerido(geometria: str, imagen: str, marca: str) -> str:
         geometria (str): `circulos` o `lineas`.
         imagen (str): Ruta o nombre de la imagen medida; se usa sólo el tallo.
         marca (str): Marca temporal ya formateada por quien llama.
+        extension (str): `csv` (por defecto) o `xlsx`.
     """
     if geometria not in GEOMETRIAS:
         raise ValueError(
@@ -239,7 +418,13 @@ def nombre_sugerido(geometria: str, imagen: str, marca: str) -> str:
             f"recibida {geometria!r}"
         )
 
+    if extension not in EXTENSIONES:
+        raise ValueError(
+            f"nombre_sugerido:: la extensión debe ser una de {EXTENSIONES}; "
+            f"recibida {extension!r}"
+        )
+
     tallo = Path(imagen).stem
     limpio = "".join(caracter if caracter.isalnum() or caracter in "-_." else "_" for caracter in tallo)
 
-    return f"mediciones_{geometria}_{limpio}_{marca}.csv"
+    return f"mediciones_{geometria}_{limpio}_{marca}.{extension}"

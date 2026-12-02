@@ -57,7 +57,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 |----|-----|-------|------|--------|
 | T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` |
 | T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` |
-| T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | — |
+| T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` |
 | T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — |
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — |
@@ -99,6 +99,20 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
   para instalar; **ninguno está instalado** y el sandbox no tiene `sudo`
   (`interactive authentication is required`). Mientras falte, el CSV funciona y
   el test del XLSX se saltea por `importorskip`.
+- **L12** (evidencia) — T3, dos decisiones que no estaban escritas en la
+  especificación y hubo que tomar al implementar:
+  (a) **el libro guarda el número ya redondeado a tres decimales**, no el crudo.
+  Con el crudo y un formato de celda, el `.xlsx` y el CSV de la misma medición
+  decían `58.3727` y `58.373`: dos archivos, dos verdades. El formato `0.000` se
+  mantiene, pero para mostrar, no para rectificar.
+  (b) **el `.xlsx` se verifica abriéndolo como zip y leyendo su XML**
+  (`zipfile` + `ElementTree`), no con el objeto de XlsxWriter que lo escribió:
+  asertar sobre el escritor prueba que llamamos a una función, no que el archivo
+  quedó bien. Evita además meter `openpyxl` sólo para el test.
+  El orden de las columnas pasó a definirse una sola vez (`_celdas_circulos` /
+  `_celdas_lineas`), con un test que compara el CSV y el libro fila a fila.
+  Mutation testing: quitar el redondeo deja **2 tests en rojo**; declarar una
+  columna numérica como texto deja **2 en rojo**.
 - **L11** (evidencia) — Mutation testing del escritor, tres mutaciones y el
   resultado medido: quitar CRLF deja **7 tests en rojo**; quitar la guarda de
   tipo deja **1 en rojo**; quitar la normalización de `-0.000` dejó **0 en
