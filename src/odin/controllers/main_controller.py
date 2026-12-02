@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -24,6 +25,15 @@ from ..Procesamiento import EvidenciaGeometria, Geometria, clasificar_geometria
 from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas
 from ..Procesamiento import seleccionar_trazo_por_intensidad
 from ..Ajustes import medir_trazo
+from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
+from ..utils.salida_mediciones import (
+    Procedencia,
+    escribir_circulos_csv,
+    escribir_circulos_xlsx,
+    escribir_lineas_csv,
+    escribir_lineas_xlsx,
+    nombre_sugerido,
+)
 from .plan_geometria import (
     GEOMETRIA_POR_OPCION,
     ORIGEN_AUTOMATICO,
@@ -148,6 +158,9 @@ class OdinController:
         self._actualizando_diametro = False
         # Selector de geometría (T5): `None` es automático.
         self.geometria_seleccionada: Geometria | None = None
+        # Última medición realizada (T4-T5): para el export desde la UI.
+        self.ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
+        self.ultima_procedencia: Procedencia | None = None
 
         # Timing para WINDOW_INIT
         self._t0_window = None
@@ -196,6 +209,11 @@ class OdinController:
             if file:
                 self.ruta_imagen = file.get_path()
                 registro.info("Ruta del archivo: %s", file.get_path())
+                # La medición anterior pertenecía a otra imagen: sin medición
+                # para esta, el ítem de export queda insensible (S10).
+                self.ultima_medicion = None
+                self.ultima_procedencia = None
+                self.main_window._actualizar_export_sensible()
                 is_error, message, self.image_loaded = self.handle.load_GrayImage(
                     self, self.ruta_imagen
                 )
@@ -430,9 +448,31 @@ class OdinController:
             self._reportar_fallo(plan, f"No se puede medir el círculo: {motivo}")
             return False
 
-        x, y, _r, _pv = self.LSC.Circulo_simple(puntosFiltrados)
-        x = self.main_window.xRecorte + x
-        y = self.main_window.yRecorte + y
+        x, y, radio_ajustado, pv = self.LSC.Circulo_simple(puntosFiltrados)
+
+        # T5: ya no descartamos el radio ajustado ni el pv. La cobertura se
+        # calcula con el centro del ajuste —el que se guarda— y con los puntos
+        # todavía en el marco del recorte: describe el círculo reportado, no
+        # el ancla de Hough con el que se buscó (S4).
+        cobertura, hueco = cobertura_angular(puntosFiltrados, (x, y))
+
+        # La medición se guarda en el marco de la imagen completa: centro y
+        # puntos se trasladan juntos para que `MedicionCirculo` quede
+        # autoconsistente.
+        desplazamiento = np.array(
+            [self.main_window.xRecorte, self.main_window.yRecorte], dtype=float
+        )
+        medicion = MedicionCirculo(
+            centro=np.array([x, y]) + desplazamiento,
+            radio_ajustado=float(radio_ajustado),
+            radio_hough=float(radio),
+            pv=float(pv),
+            cobertura=cobertura,
+            hueco_deg=hueco,
+            puntos=puntosFiltrados + desplazamiento,
+        )
+
+        self._guardar_medicion(medicion, plan)
         return True
 
     def _rama_recta(
@@ -509,8 +549,10 @@ class OdinController:
                 gy_para_medir = gy[mascara_par]
                 theta_para_medir = theta
 
-        medicion = medir_trazo(puntos_para_medir, gx_para_medir, gy_para_medir, theta_para_medir)
-        
+        medicion = medir_trazo(
+            puntos_para_medir, gx_para_medir, gy_para_medir, theta_para_medir
+        )
+
         if medicion is not None:
             # Mostrar ancho y centro del trazo
             registro.info(
@@ -523,8 +565,9 @@ class OdinController:
             GLib.idle_add(
                 self._mostrar_trazo_resultado, medicion.ancho, medicion.centro
             )
+            self._guardar_medicion(medicion, plan)
             return True
-        
+
         # Fallback: ajuste de una sola recta
         param_inicial = self.LineaRobusta.euc_space(rho, theta)
         try:
@@ -551,6 +594,35 @@ class OdinController:
         GLib.idle_add(
             self._mostrar_recta_resultado, r, int(sobrevivientes.shape[0])
         )
+
+        # La única construcción de `MedicionTrazo` del repo es `medir_trazo`:
+        # el fallback la reintenta con los puntos que sobrevivieron al ajuste
+        # robusto. Si el trazo no tiene dos orillas medibles no hay medición y
+        # el ítem de export queda insensible (S10): no se inventa una orilla
+        # para llenar el archivo.
+        gx_sobrevivientes = Gx[
+            sobrevivientes[:, 1].astype(int), sobrevivientes[:, 0].astype(int)
+        ]
+        gy_sobrevivientes = Gy[
+            sobrevivientes[:, 1].astype(int), sobrevivientes[:, 0].astype(int)
+        ]
+        medicion_fallback = medir_trazo(
+            sobrevivientes, gx_sobrevivientes, gy_sobrevivientes, theta
+        )
+        if medicion_fallback is not None:
+            registro.info(
+                "Trazo (fallback): ancho %.2f px; centro rho %.1f px",
+                medicion_fallback.ancho,
+                medicion_fallback.centro[0] * medicion_fallback.centro[3]
+                - medicion_fallback.centro[1] * medicion_fallback.centro[2],
+            )
+            GLib.idle_add(
+                self._mostrar_trazo_resultado,
+                medicion_fallback.ancho,
+                medicion_fallback.centro,
+            )
+            self._guardar_medicion(medicion_fallback, plan)
+
         return True
 
     def _mostrar_diametro_detectado(self, diametro: float, ambiguo: bool) -> bool:
@@ -570,3 +642,103 @@ class OdinController:
         self._actualizando_diametro = True
         self.main_window.row_diametro.get_adjustment().set_value(valor)
         self._actualizando_diametro = False
+
+    def _guardar_medicion(
+        self,
+        medicion: MedicionCirculo | MedicionTrazo,
+        plan: PlanGeometria,
+    ) -> None:
+        """Guarda la medición tipada con su procedencia para el export (T5).
+
+        La geometría ya está decidida en `plan` (S9): se registra esa
+        procedencia, sin volver a clasificar al exportar. La sensibilidad del
+        ítem se despacha al hilo principal con `GLib.idle_add` porque este
+        código corre en el hilo de fondo (§6.3).
+        """
+        self.ultima_medicion = medicion
+        self.ultima_procedencia = Procedencia(
+            imagen=Path(self.ruta_imagen).name,
+            fecha_hora=datetime.now().isoformat(timespec="seconds"),
+            origen=plan.origen,
+            confianza=plan.confianza,
+        )
+        GLib.idle_add(self.main_window._actualizar_export_sensible)
+
+    def nombre_sugerido_exportacion(self, extension: str = "csv") -> str | None:
+        """Nombre que propondrá el diálogo de guardado (T4).
+
+        La geometría sale de la medición guardada —ya decidida en el plan— y
+        la marca temporal de la propia procedencia, para que el nombre del
+        archivo coincida con lo que el archivo escribe.
+
+        Returns:
+            str | None: el nombre de `nombre_sugerido`, o `None` si no hay
+            medición que exportar (S10).
+        """
+        if self.ultima_medicion is None or self.ultima_procedencia is None:
+            return None
+
+        geometria = (
+            "circulos"
+            if isinstance(self.ultima_medicion, MedicionCirculo)
+            else "lineas"
+        )
+        marca = (
+            self.ultima_procedencia.fecha_hora.replace("T", "-").replace(":", "")
+        )
+        return nombre_sugerido(
+            geometria,
+            self.ultima_procedencia.imagen,
+            marca,
+            extension,
+        )
+
+    def exportar_medicion(self, destino: Path | str, extension: str = "csv") -> tuple[bool, str]:
+        """Exporta la última medición a un archivo.
+
+        Args:
+            destino: Ruta del archivo de destino.
+            extension: ``csv`` o ``xlsx``.
+
+        Returns:
+            tuple[bool, str]: (éxito, mensaje). Si falla, el mensaje explica por qué.
+        """
+        if self.ultima_medicion is None or self.ultima_procedencia is None:
+            return False, "No hay medición para exportar. Procese una imagen primero."
+
+        if extension not in ("csv", "xlsx"):
+            return False, f"Extensión no soportada: {extension}"
+
+        try:
+            if isinstance(self.ultima_medicion, MedicionCirculo):
+                if extension == "csv":
+                    escribir_circulos_csv(
+                        self.ultima_medicion, self.ultima_procedencia, destino
+                    )
+                else:
+                    escribir_circulos_xlsx(
+                        self.ultima_medicion, self.ultima_procedencia, destino
+                    )
+            elif isinstance(self.ultima_medicion, MedicionTrazo):
+                if extension == "csv":
+                    escribir_lineas_csv(
+                        self.ultima_medicion, self.ultima_procedencia, destino
+                    )
+                else:
+                    escribir_lineas_xlsx(
+                        self.ultima_medicion, self.ultima_procedencia, destino
+                    )
+            else:
+                return False, f"Tipo de medición desconocido: {type(self.ultima_medicion).__name__}"
+
+            return True, f"Medición exportada a {destino}"
+        except TypeError as error:
+            # Error de tipo: geometría cruzada (imposible por la guarda de tipo,
+            # pero se captura para dar mensaje claro).
+            return False, str(error)
+        except RuntimeError as error:
+            # xlsxwriter no instalado.
+            return False, str(error)
+        except Exception as error:
+            registro.exception("Error al exportar medición")
+            return False, f"Error inesperado: {error}"

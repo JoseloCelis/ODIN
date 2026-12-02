@@ -22,7 +22,8 @@ import numpy as np
 import pytest
 from gi.repository import GdkPixbuf
 
-from src.odin.Ajustes import MedicionTrazo
+from src.odin.Ajustes import MedicionCirculo, MedicionTrazo
+from src.odin.Ajustes.models import cobertura_angular
 from src.odin.Procesamiento import EvidenciaGeometria, Geometria
 from src.odin.controllers import main_controller
 
@@ -134,6 +135,8 @@ class _FakeVentana:
         # (despacho al hilo principal con GLib.idle_add), no tocando las
         # vistas desde el hilo de fondo. Se registran para poder observarlo.
         self.resultados_mostrados: list[dict] = []
+        # Cuántas veces se pidió actualizar la sensibilidad del ítem de export.
+        self.sensibilidad_export = 0
 
     def mostrar_resultados(self, imagenes: dict) -> None:
         """Registra los resultados que el controlador entrega para renderizar."""
@@ -144,6 +147,10 @@ class _FakeVentana:
 
     def finalizar_proceso_exitoso(self) -> None:
         self.exitos += 1
+
+    def _actualizar_export_sensible(self) -> None:
+        """Sustituto de la vista: registra la actualización (T4)."""
+        self.sensibilidad_export += 1
 
 
 def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
@@ -178,7 +185,15 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
             UMBRAL_AMBIGUEDAD=0.5,
         ),
         "circleFilter": Mock(
-            find_circle=Mock(return_value=np.array([[1.0, 2.0]])),
+            # Cuadrado de 4 puntos alrededor del centro del ajuste (1, 2):
+            # su hueco es 90° con el centro del ajuste y 290° con el ancla
+            # de Hough (5, 5), así que la cobertura guardada se puede
+            # discriminar por el marco en que se calcula.
+            find_circle=Mock(
+                return_value=np.array(
+                    [[1.0, -1.0], [4.0, 2.0], [1.0, 5.0], [-2.0, 2.0]]
+                )
+            ),
             validar_anillo=Mock(return_value=(True, "")),
         ),
         "LSC": Mock(Circulo_simple=Mock(return_value=(1.0, 2.0, 10.0, 0.0))),
@@ -203,6 +218,9 @@ def _controlador(ventana: _FakeVentana):
     logger = SimpleNamespace(set_application_name=lambda nombre: None)
     controlador = main_controller.OdinController(bootstrap, logger, ventana)
     controlador.current_image = np.zeros((12, 12))
+    # El pipeline sólo corre con una imagen cargada; así se reproduce el
+    # invariante real (`on_process_clicked` exige `ruta_imagen`).
+    controlador.ruta_imagen = "prueba.bmp"
     return controlador, modulos, bordes
 
 
@@ -505,4 +523,126 @@ def test_t3_trazo_delgado_usa_fallback_linea_unica(monkeypatch):
 
     # Verificar que se hizo fallback a ajuste de recta única
     modulos["LineaRobusta"].linea_robusta.assert_called_once()
+    assert ventana.exitos == 1
+
+
+# ---------------------------------------------------------------------------
+# T5 — ambas ramas entregan su medición tipada a la capa de salida
+# ---------------------------------------------------------------------------
+
+def test_t5_circulo_guarda_medicion_en_el_marco_de_la_imagen(monkeypatch):
+    """Centro, puntos y cobertura comparten marco y procedencia (S4, S9)."""
+    ventana = _FakeVentana()
+    ventana.xRecorte = 50
+    ventana.yRecorte = 30
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+
+    medicion = controlador.ultima_medicion
+    assert isinstance(medicion, MedicionCirculo)
+
+    # Centro y puntos, juntos, en el marco de la imagen completa.
+    np.testing.assert_allclose(medicion.centro, [51.0, 32.0])
+    puntos_recorte = modulos["circleFilter"].find_circle.return_value
+    np.testing.assert_allclose(medicion.puntos, puntos_recorte + [50.0, 30.0])
+
+    # La cobertura describe el círculo del ajuste —el que se guarda— y no el
+    # ancla de Hough: el cuadrado mide 90° de hueco con (1, 2) y 290° con
+    # (5, 5), así que un cálculo en el marco equivocado se nota.
+    esperado_cobertura, esperado_hueco = cobertura_angular(
+        puntos_recorte, (1.0, 2.0)
+    )
+    assert medicion.cobertura == pytest.approx(esperado_cobertura)
+    assert medicion.hueco_deg == pytest.approx(esperado_hueco)
+
+    # S9: la procedencia es la del plan, sin volver a clasificar.
+    assert controlador.ultima_procedencia.origen == "operador"
+    assert controlador.ultima_procedencia.confianza is None
+    assert controlador.ultima_procedencia.imagen == "prueba.bmp"
+
+    # La sensibilidad del ítem se despacha al hilo principal (§6.3).
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_con_trazo_guarda_medicion_tipada(monkeypatch):
+    """La rama de la recta guarda el `MedicionTrazo` de `medir_trazo` (S8)."""
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    medicion_falsa = MedicionTrazo(
+        linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([0.0, 5.0, 1.0, 0.0]),
+        puntos_a=np.array([[1.0, 1.0]]),
+        puntos_b=np.array([[1.0, 9.0]]),
+    )
+    monkeypatch.setattr(
+        main_controller, "medir_trazo", lambda *_args: medicion_falsa
+    )
+
+    controlador._tarea_pesada_computacional()
+
+    assert controlador.ultima_medicion is medicion_falsa
+    assert controlador.ultima_procedencia.origen == "operador"
+    assert controlador.ultima_procedencia.confianza is None
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_fallback_tambien_entrega_medicion_tipada(monkeypatch):
+    """El fallback de recta única reintenta `medir_trazo` con sus sobrevivientes."""
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    medicion_falsa = MedicionTrazo(
+        linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([0.0, 5.0, 1.0, 0.0]),
+        puntos_a=np.array([[1.0, 1.0]]),
+        puntos_b=np.array([[1.0, 9.0]]),
+    )
+    llamadas: list[np.ndarray] = []
+
+    def _medir_trazo(puntos, gx, gy, theta):
+        llamadas.append(puntos)
+        # Primera llamada (trazo): sin orillas medibles; segunda (fallback): sí.
+        return None if len(llamadas) == 1 else medicion_falsa
+
+    monkeypatch.setattr(main_controller, "medir_trazo", _medir_trazo)
+
+    controlador._tarea_pesada_computacional()
+
+    modulos["LineaRobusta"].linea_robusta.assert_called_once()
+    assert len(llamadas) == 2, "el fallback debe reintentar la medición tipada"
+    assert controlador.ultima_medicion is medicion_falsa
+    assert controlador.ultima_procedencia is not None
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_fallback_sin_trazo_no_inventa_medicion(monkeypatch):
+    """Sin dos orillas medibles no hay medición: S10, el ítem queda insensible."""
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: None)
+
+    controlador._tarea_pesada_computacional()
+
+    # La recta sí se ajustó y se mostró, pero no hay medición que exportar.
+    assert controlador.ultima_medicion is None
+    assert controlador.ultima_procedencia is None
+    assert ventana.sensibilidad_export == 0
     assert ventana.exitos == 1

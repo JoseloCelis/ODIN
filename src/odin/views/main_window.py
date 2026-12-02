@@ -86,9 +86,12 @@ class OdinMainWindow(Adw.ApplicationWindow):
         header_bar = Adw.HeaderBar.new()
         toolbar_view.add_top_bar(header_bar)
 
-        # Botones de control (Extremo derecho)
+        # Botones de control (Extremo derecho). El menú apunta a acciones
+        # `win.*`: tienen que existir antes de montar el modelo (T4).
+        self._registrar_acciones()
         menu = Gio.Menu.new()
         menu.append("Cargar Imagen", "win.cargar_imagen")
+        menu.append("Exportar mediciones", "win.exportar_mediciones")
         menu.append("Acerca de...", "win.about")
 
         self.hamburger = Gtk.MenuButton()
@@ -96,6 +99,9 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.hamburger.set_tooltip_text("Menú principal")
         self.hamburger.set_menu_model(menu)
         header_bar.pack_end(self.hamburger)
+
+        # S10: sin medición no hay archivo; la sensibilidad vive en la acción.
+        self._actualizar_export_sensible()
 
         settings_button = Gtk.Button.new_from_icon_name("emblem-system-symbolic")
         header_bar.pack_end(settings_button)
@@ -397,8 +403,6 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
     def _registrar_acciones(self) -> None:
         """Inicializa y registra las acciones lógicas de la ventana."""
-        GLib.set_application_name("ODIN")
-
         action_cargar = Gio.SimpleAction.new("cargar_imagen", None)
         action_cargar.connect("activate", self.show_openDialog)
         self.add_action(action_cargar)
@@ -406,6 +410,62 @@ class OdinMainWindow(Adw.ApplicationWindow):
         action_about = Gio.SimpleAction.new("about", None)
         action_about.connect("activate", self.show_about)
         self.add_action(action_about)
+
+        # S10: el ítem arranca insensible y se habilita con la primera
+        # medición. En GTK4 la sensibilidad de un ítem de `Gio.Menu` se toca
+        # en su acción, no en el ítem.
+        action_exportar = Gio.SimpleAction.new("exportar_mediciones", None)
+        action_exportar.set_enabled(False)
+        action_exportar.connect("activate", self.on_exportar_mediciones)
+        self.add_action(action_exportar)
+        self.action_exportar = action_exportar
+
+    def _actualizar_export_sensible(self) -> bool:
+        """Habilita «Exportar mediciones» sólo cuando hay medición (S10, T4).
+
+        El controlador la despacha con `GLib.idle_add` porque la medición se
+        guarda en el hilo de fondo (§6.3); también se llama directo al
+        construir la ventana y al cargar otra imagen.
+
+        Returns:
+            bool: `False`, para que el callback de `idle_add` se retire.
+        """
+        hay_medicion = (
+            self.controller.ultima_medicion is not None
+            and self.controller.ultima_procedencia is not None
+        )
+        self.action_exportar.set_enabled(hay_medicion)
+        return False
+
+    def on_exportar_mediciones(self, action: Any, _param: Any) -> None:
+        """Abre el diálogo de guardado con el nombre sugerido (S5, T4)."""
+        nombre = self.controller.nombre_sugerido_exportacion("csv")
+        if nombre is None:
+            # S10: sin medición no se propone archivo.
+            return
+        dialogo = Gtk.FileDialog.new()
+        dialogo.set_title("Exportar mediciones")
+        dialogo.set_initial_name(nombre)
+        dialogo.save(self, None, self._exportacion_guardada)
+
+    def _exportacion_guardada(
+        self, dialogo: Gtk.FileDialog, respuesta: Gio.AsyncResult
+    ) -> None:
+        """Escribe la medición con la extensión del nombre elegido por el operador."""
+        try:
+            archivo = dialogo.save_finish(respuesta)
+        except GLib.Error:
+            return  # el operador canceló el diálogo
+        if archivo is None:
+            return
+        destino = Path(archivo.get_path())
+        extension = destino.suffix.lstrip(".").lower()
+        exito, mensaje = self.controller.exportar_medicion(destino, extension)
+        self.mostrar_alerta(
+            "Exportación completada" if exito else "No se pudo exportar",
+            mensaje,
+            es_error=not exito,
+        )
 
     def show_openDialog(self, button: Any, *args: Any) -> None:
         self.controller.on_open_dialog(button, *args)
