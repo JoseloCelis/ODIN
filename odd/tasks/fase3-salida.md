@@ -1,0 +1,116 @@
+# Fase 3 — salida de mediciones (CSV + XLSX)
+
+Medir ya se mide: el pipeline entrega `MedicionTrazo` para la recta y descarta
+radio y calidad para el círculo. Esta feature construye la **salida**, sin
+superficie visual nueva (issue #100; el panel de resultados es del #58).
+
+## Specs
+
+- **S1** — «en este momento no tocamos nada que no este en la UI ya. para eso
+  tenemos otro ISSUE #58». Nada de widgets, paneles ni ventanas nuevas: el
+  export cuelga de controles existentes. El panel de resultados es #58.
+- **S2** — «el separador decimal debe quedar es-MX»: punto `.`, sin separador
+  de miles, sin notación científica.
+- **S3** — «el separador de campos el que se recomiende canonicamente»: CSV
+  según RFC 4180 — coma `,`, comilla `"` cuando el campo lo pide, `""` como
+  escape, fin de línea `CRLF`, cabecera en la primera línea, sin filas vacías
+  al final. Codificación UTF-8 sin BOM y cabeceras ASCII sin tildes.
+- **S4** — «de momento radio ajustado. cuando lo cableemos podremos seleccionar
+  cual reportar»: el archivo del círculo escribe el radio del ajuste
+  (`Circulo_simple`, Kåsa). El radio de Hough no se escribe; el tipo de
+  resultado sí lo conserva para poder elegirlo cuando `circulo_robusto` se
+  cablee.
+- **S5** — «de acuerdo con el menuButton para el export temporalmente»: un ítem
+  nuevo en el `MenuButton` «Menú principal», que ya contiene «Cargar Imagen» y
+  «Acerca de...».
+- **S6** — «en la salida del codigo de matlab se exporta tambien a excel»:
+  además del CSV, un `.xlsx` real, escrito con **XlsxWriter** (write-only, que
+  es todo lo que hacemos; es además el motor que pandas usaría por debajo). El
+  original lo hacía con `xlswrite` en `Escribe.m`, cuyas cuatro llamadas están
+  comentadas; el flujo vivo sólo escribía `new.txt`.
+- **S7** — «en las lineas si no mal recuerdo los cosenos directores de cada
+  borde (orillas del trazo ancho)»: cada orilla aporta su punto, sus dos
+  cosenos directores y su dispersión. Es lo que el original escribía en
+  `circle_detector.m:341-342` (`pr1 = [x1, renglon, PLineas(1,3), PLineas(1,4), r(1)]`)
+  y lo que el port ya tiene en `MedicionTrazo.linea_a`/`linea_b`
+  (`[x0, y0, cos_x, cos_y]`).
+- **S8** — «cada archivo de salida debe ser unico no deben estar mezclados»:
+  dos archivos, dos esquemas disjuntos, y la mezcla imposible **por tipo**, no
+  por convención: dos tipos de medición, dos escritores, ninguna fila unión ni
+  columna `geometria`.
+- **S9** — La geometría de una corrida ya está decidida antes de ejecutar:
+  `PlanGeometria.geometria` con `origen` ∈ {`operador`, `automatico`} y
+  `confianza` (de `clasificar_geometria`). Se escribe esa procedencia; no se
+  vuelve a clasificar al exportar.
+- **S10** — Sin decisión no hay archivo: si `PlanGeometria.geometria` es `None`
+  (indeterminado) ninguna rama corrió, no hay medición y el ítem de export está
+  insensible.
+- **S11** — Precisión de escritura: 3 decimales fijos en píxeles. El
+  refinamiento subpíxel está acotado a ±0.5 px; 3 decimales dejan ver el
+  redondeo sin inventar resolución.
+- **S12** — `models/` no importa `gi`, `Gtk`, `Gdk`, `Adw` ni `cairo`; el I/O de
+  archivo vive fuera de `models/`.
+
+## Tasks
+
+| ID | Qué | Specs | Ruta | Commit |
+|----|-----|-------|------|--------|
+| T1 | `MedicionCirculo` (frozen, numpy puro): centro, radio ajustado, radio de Hough, `pv`, cobertura, hueco, puntos aceptados. Test-first. | S4, S12 | `src/odin/Ajustes/models/` | `feat(Ajustes): agregar MedicionCirculo…` |
+| T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | — |
+| T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | — |
+| T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | — |
+| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | — |
+| T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — |
+
+- **S13** — Patrón descubierto para el círculo: en
+  `src/data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
+  lleva el **radio nominal en metros** (`img-r030`…`img-r0254`; la subcarpeta
+  lo confirma con series `0.050_1.bmp`…`0.127_5.bmp`). Cociente medido
+  px/(radio nominal) sobre las 9 listas: **4,2403 a 4,2922**, media **4,272**,
+  dispersión 0,5 % sobre un rango de 30 a 254 → escala ≈ 4,27 px/mm en el marco
+  de las listas. **Límite conocido**: el marco de las listas no es el de la
+  fotografía (bbox de puntos ≤ 2313 contra imágenes de 4608x3288), así que
+  están recortadas o reescaladas; usarlas como verdad de terreno exige resolver
+  eso primero. Cada lista trae anillo grueso con dispersión radial de ±40 px:
+  es exactamente el tipo de dato con outliers que `circulo_robusto` resuelve.
+
+## Log
+
+- **L1** — «vamos con la Fase 3. me interesa primero saber que generaba
+  circle_detector.m a partir del %%Guarda, antes de decidir nada».
+- **L2** — «Pasame un prompt para comenzar de nuevo porque estamos perdiendo
+  mucho en las compactaciones y a partir de ahi trabajaremos con panel de
+  resultados y export, aunque me llama poderosamente la atención que el
+  círcculo se mi peor que la recta. Como quien dice la recta se mide mal?, y el
+  circulo peor?».
+- **L3** — «en este momento no tocamos nada que no este en la UI ya. para eso
+  tenemos otro ISSUE #58, el separador decimal debe quedar es-MX y el separador
+  de campos el que se recomiende canonicamente».
+- **L4** — «de momento radio ajustado. cuando lo cableemos podremos seleccionar
+  cual reportar. de acuerdo con el menuButton para el export temporalmente».
+- **L5** — «Lo olvidaba en la salida del codigo de matlab se exporta tambien a
+  excel y en las lineas si no mal recuerdo los cosenos directores de cada borde
+  (orillas del trazo ancho)».
+- **L6** — «Como podemos saber que estamos procesando: lineas o circulos, cada
+  archivo de salida debe ser unico no deben estar mezclados».
+- **L7** (evidencia) — Salida elegida: CSV canónico **+ `.xlsx` con
+  **XlsxWriter**». Estado medido con `apt-cache policy`: `python3-xlsxwriter`
+  3.1.9, `python3-openpyxl` 3.1.5 y `python3-pandas` 2.3.3 están disponibles
+  para instalar; **ninguno está instalado** y el sandbox no tiene `sudo`
+  (`interactive authentication is required`). Mientras falte, el CSV funciona y
+  el test del XLSX se saltea por `importorskip`.
+- **L10** (evidencia) — Corte de la primera rebanada: T1 en un commit de 623
+  líneas añadidas en 7 archivos (140 del modelo, 247 de tests, 111 del documento
+  y su espejo, 8 de exports). El SHA queda en el PR y en `git log --grep`, no en
+  esta tabla: escribir el SHA del propio commit dentro del mismo commit lo deja
+  obsoleto en cuanto se enmienda. La rebanada siguiente lleva T2.
+- **L9** (evidencia) — `src/data/images/Circulos Servicio Micrometrologia/`
+  **no contiene ningún Excel**: 9 listas `*ListaBordesGabor*.txt` (ASCII de 2
+  columnas separadas por tabulador, CRLF, sin cabecera), 10 fotos `.bmp` de
+  4608x3288 y la subcarpeta `Nueva carpeta/Imagenes_círculo_DICLECI` con series
+  `0.050_1.bmp`…`0.127_5.bmp`. Se leen con `numpy.loadtxt`; `calamine` no tiene
+  qué leer ahí.
+- **L8** (evidencia) — `%%Guarda` (`circle_detector.m:398-469`) escribía sólo
+  `new.txt`; `xlswrite` aparece en `Escribe.m` (4 llamadas comentadas) y en
+  `soloBordes1.m` (clasificado archivar). Con `anchos=0`, el par vertical
+  `pr3`/`pr4` nunca se escribía.

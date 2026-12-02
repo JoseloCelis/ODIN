@@ -41,6 +41,9 @@ from .models import (
     refinar_bordes_subpixel,
 )
 
+# T1 - Medición de círculo (Fase 3)
+from .models import MedicionCirculo
+
 __all__ = [
     "find_circle",
     "segmento_mas_largo",
@@ -65,6 +68,7 @@ __all__ = [
     "linea_robusta",
     "linea1",
     "MedicionTrazo",
+    "MedicionCirculo",
     "medir_trazo",
     "separar_orillas",
     "refinar_bordes_subpixel",
