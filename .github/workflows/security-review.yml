@@ -30,6 +30,10 @@ jobs:
       - uses: google-github-actions/run-gemini-cli@v0
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          # El modelo por defecto devolvió 503 «high demand» en los tres intentos
+          # del run 46794953387 (8 minutos y fallo). flash-lite es el que ya usa
+          # gemini-release-notes.yml en este repo y responde de forma estable.
+          gemini_model: gemini-3.5-flash-lite
           prompt: |
             Review the pull request diff strictly for security vulnerabilities
             (injection, auth flaws, exposed secrets, insecure dependencies, etc.).
