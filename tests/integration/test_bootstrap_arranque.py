@@ -421,12 +421,21 @@ class TestPropiedadesCorreccion:
     )
     @settings(max_examples=200, deadline=None)
     def test_propiedad_1_formato_canonico_log(self, fase, nivel, mensaje):
-        """P1: toda entrada tiene la forma exacta [ODIN] fase | nivel | mensaje\\n."""
+        """P1: toda entrada tiene la forma exacta [ODIN] fase | nivel | mensaje\\n.
+
+        El mensaje esperado lleva el mismo truncado que aplica R5.3: 200
+        caracteres en WARNING y 500 en el resto. Comparar contra el mensaje
+        original contradice el requisito y sólo falla cuando Hypothesis sortea
+        WARNING con más de 200 caracteres.
+        """
+        limite = B.MAX_WARN_LEN if nivel == "WARNING" else B.MAX_MSG_LEN
+        esperado = f"[ODIN] {fase} | {nivel} | {mensaje[:limite]}\n"
+
         stream = io.StringIO()
         B.StartupLogger(stream).log(fase, nivel, mensaje)
         salida = stream.getvalue()
 
-        assert salida == f"[ODIN] {fase} | {nivel} | {mensaje}\n"
+        assert salida == esperado
 
         # R5.5 es un contrato sobre el codec de stdout (flujo de bytes), no
         # sobre un str en memoria: encode() de un str nunca falla. Se emite a
@@ -436,9 +445,29 @@ class TestPropiedadesCorreccion:
         B.StartupLogger(flujo_utf8).log(fase, nivel, mensaje)
         flujo_utf8.flush()
 
-        assert crudo.getvalue().decode("utf-8") == (
-            f"[ODIN] {fase} | {nivel} | {mensaje}\n"
-        )
+        assert crudo.getvalue().decode("utf-8") == esperado
+    
+    @pytest.mark.parametrize(
+        ("nivel", "limite"),
+        [("WARNING", None), ("INFO", None), ("ERROR", None)],
+    )
+    def test_truncado_del_mensaje_segun_el_nivel(self, nivel, limite):
+        """R5.3 y R5.1: 200 caracteres en WARNING, 500 en INFO y ERROR."""
+        limite = B.MAX_WARN_LEN if nivel == "WARNING" else B.MAX_MSG_LEN
+        largo = limite + 50
+
+        stream = io.StringIO()
+        B.StartupLogger(stream).log("ENV_PROBE", nivel, "x" * largo)
+        salida = stream.getvalue()
+
+        assert salida == f"[ODIN] ENV_PROBE | {nivel} | {'x' * limite}\n"
+    
+    def test_el_mensaje_dentro_del_limite_no_se_recorta(self):
+        """R5.3: el truncado sólo aplica cuando el mensaje excede el límite."""
+        mensaje = "x" * B.MAX_WARN_LEN
+        stream = io.StringIO()
+        B.StartupLogger(stream).log("ENV_PROBE", "WARNING", mensaje)
+        assert stream.getvalue() == f"[ODIN] ENV_PROBE | WARNING | {mensaje}\n"
 
     # -----------------------------------------------------------------------
     # Propiedad 2: duración de fase con exactamente un decimal ("123.4 ms")
