@@ -1,0 +1,96 @@
+name: Security Review
+
+permissions:
+  pull-requests: write  # Needed to comment on the PR
+  contents: read
+
+on:
+  pull_request:
+
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    # A hung reviewer would block every merge to main once this check is
+    # required, so the job is bounded.
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 1
+
+      # GitHub no expone los secretos del repo a workflows de `pull_request`
+      # disparados desde un fork: ahí no hay GEMINI_API_KEY que usar. La revisión
+      # se omite con un aviso en vez de fallar por una clave que nunca llegó.
+      - name: ¿El PR viene de un fork?
+        id: origen
+        run: |
+          if [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ]; then
+            echo "externo=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "externo=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Traer el diff del PR
+        if: steps.origen.outputs.externo == 'false'
+        run: gh pr diff "${{ github.event.pull_request.number }}" > pr.diff
+
+      # Una sola llamada a la API por modelo. El CLI agéntico de Gemini gasta la
+      # cuota de free tier (250 000 tokens de entrada por minuto) en esquemas de
+      # herramientas y falla con 429 en runs consecutivos (46796102463,
+      # 46796651930); acá sólo viaja el diff.
+      - name: Revisar con Gemini (modelos en cascada)
+        if: steps.origen.outputs.externo == 'false'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/security_review.py pr.diff
+
+      # El comentario NO lo publica el agente: en el run 46796102463 escribió el
+      # veredicto y omitió `gh pr comment`. Este paso lo hace siempre y antes de
+      # decidir el portón, para que un fallo del check tenga su explicación.
+      - name: Publicar el veredicto y decidir el portón
+        if: steps.origen.outputs.externo == 'false'
+        run: |
+          if [ ! -f security-verdict.json ]; then
+            echo "::error::El revisor no dejó security-verdict.json: no hay veredicto que evaluar."
+            exit 1
+          fi
+          if ! veredicto=$(jq -r '.critical // empty' security-verdict.json 2>/dev/null); then
+            echo "::error::security-verdict.json no es JSON válido."
+            exit 1
+          fi
+          if [ -z "$veredicto" ]; then
+            echo "::error::security-verdict.json no tiene el campo crítico."
+            exit 1
+          fi
+          # Un valor no numérico no es un cero: sin este control, `-gt` falla en
+          # silencio y el portón dejaría pasar el PR (fail-open).
+          case "$veredicto" in
+            '' | *[!0-9]*)
+              echo "::error::security-verdict.json tiene un valor crítico no numérico: '$veredicto'."
+              exit 1
+              ;;
+          esac
+          echo "Hallazgos críticos: $veredicto"
+
+          {
+            echo "## Revisión de seguridad automática"
+            echo
+            echo "**Hallazgos críticos:** $veredicto"
+            echo
+            jq -r '.summary // "(sin resumen)"' security-verdict.json
+          } > comentario.md
+          gh pr comment "${{ github.event.pull_request.number }}" --body-file comentario.md \
+            || echo "::warning::No se pudo publicar el comentario en el PR."
+
+          if [ "$veredicto" -gt 0 ]; then
+            echo "::error::El revisor reportó $veredicto hallazgo(s) crítico(s); ver el comentario del PR."
+            exit 1
+          fi
+
+      - name: Avisar que el PR externo no se revisó
+        if: steps.origen.outputs.externo == 'true'
+        run: |
+          echo "::notice::PR desde un fork: la revisión de seguridad se omite porque los secretos del repo no se exponen a ese evento."
