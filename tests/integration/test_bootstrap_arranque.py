@@ -628,8 +628,10 @@ class TestPropiedadesCorreccion:
 
         assert exc_info.value.code == 1
 
+        # `splitlines()` corta también en U+2028, que puede venir dentro del
+        # mensaje (`st.text()`): se parte por el separador real del registro.
         lineas_error = [
-            linea for linea in buf.getvalue().splitlines()
+            linea for linea in buf.getvalue().split("\n")
             if "| ERROR |" in linea
         ]
         assert len(lineas_error) == 1, lineas_error
