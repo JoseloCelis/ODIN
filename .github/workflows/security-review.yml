@@ -10,6 +10,9 @@ on:
 jobs:
   security:
     runs-on: ubuntu-latest
+    # A hung reviewer would block every merge to main once this check is
+    # required, so the job is bounded.
+    timeout-minutes: 10
     env:
       # Gemini CLI aborts with "not running in a trusted directory" on a fresh
       # runner: this is the documented headless escape hatch (same as --skip-trust).
@@ -32,3 +35,44 @@ jobs:
             (injection, auth flaws, exposed secrets, insecure dependencies, etc.).
             Read the full diff with `gh pr diff ${{ github.event.pull_request.number }}`.
             Post your findings as a PR comment with `gh pr comment`, categorized by severity.
+
+            Then write the verdict to a file named security-verdict.json in the
+            workspace root, with exactly this shape and no other keys:
+
+              {"critical": 0, "summary": "one line"}
+
+            `critical` is the number of CRITICAL severity findings you reported
+            (0 when there are none). This file is the only thing the gate reads,
+            so it must exist even when the diff is clean.
+
+      # The reviewer's exit code says nothing about what it found: it fails only
+      # when the CLI itself breaks. This step turns the verdict file into the
+      # gate, and fails closed when the file is missing or unreadable.
+      - name: Fallar si hay hallazgos críticos
+        run: |
+          if [ ! -f security-verdict.json ]; then
+            echo "::error::El revisor no dejó security-verdict.json: no hay veredicto que evaluar."
+            exit 1
+          fi
+          if ! veredicto=$(jq -r '.critical // empty' security-verdict.json 2>/dev/null); then
+            echo "::error::security-verdict.json no es JSON válido."
+            exit 1
+          fi
+          if [ -z "$veredicto" ]; then
+            echo "::error::security-verdict.json no tiene el campo crítico."
+            exit 1
+          fi
+          # Un valor no numérico no es un cero: sin este control, `-gt` falla en
+          # silencio y el portón dejaría pasar el PR (fail-open).
+          case "$veredicto" in
+            '' | *[!0-9]*)
+              echo "::error::security-verdict.json tiene un valor crítico no numérico: '$veredicto'."
+              exit 1
+              ;;
+          esac
+          echo "Hallazgos críticos: $veredicto"
+          echo "Resumen: $(jq -r '.summary // "(sin resumen)"' security-verdict.json)"
+          if [ "$veredicto" -gt 0 ]; then
+            echo "::error::El revisor reportó $veredicto hallazgo(s) crítico(s); ver el comentario del PR."
+            exit 1
+          fi
