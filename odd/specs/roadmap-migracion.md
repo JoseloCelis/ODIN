@@ -52,9 +52,9 @@ tarea aparte (el modelo entra solo).
 |---|---|---|---|
 | `Circulo_MC.m` | 44 | **migrar** | Refinamiento geométrico de Gauss-Newton (centra en el centroide, luego `JᵀJ·sol = Jᵀ(-d)` hasta `√(px²+py²+pr²) ≤ 1e-12`). Verificado ausente: `grep -iE "gauss.?newton\|jacob" src/` no devuelve nada. |
 | `Circulo2.m` | 61 | **migrar** | Poda iterativa por banda sobre `Circulo_MC`. Es el ajuste **por defecto** del driver (`circle_detector.m:233`); hoy sólo tenemos el camino `simple`. |
-| `Circulo_3P.m` | 33 | **diferido** | Círculo exacto por 3 puntos del modo interactivo (`circle_detector.m:187`). No leído aún, y la UI no tiene ese modo: sería modelo sin consumidor. |
+| `Circulo_3P.m` | 33 | **diferido** | Círculo exacto por 3 puntos: sistema lineal `[x y 1]·[x1 x2 x3]ᵀ = -(x²+y²)` (`Circulo_3P.m:13-17`), sin constantes. Se invoca de verdad (`circle_detector.m:187`, no comentado), pero la UI no tiene modo de tres puntos: sería modelo sin consumidor. |
 | `Circulo.m` | 82 | **archivar** | Kåsa con banda fija de 13 px y paso 1: el ajuste algebraico ya está en `circulo_simple.py` (con guarda de condición normalizada 3.0) y la poda la reemplaza `Circulo2`. |
-| `Circulo1.m` | 68 | **archivar (por inspeccionar)** | Sin leer; por nombre y tamaño, variante del anterior. Confirmar antes de archivar. |
+| `Circulo1.m` | 68 | **archivar** | Kåsa con banda descendente fija: `banda=39; step=1; while np>0.2*nr && banda>=1` (`Circulo1.m:7-9`), que resta `step` a la banda por vuelta. Lo reemplaza `circulo_robusto`, que deriva la banda del ruido medido. |
 
 Restricciones que el port debe respetar:
 
@@ -72,16 +72,18 @@ Restricciones que el port debe respetar:
 
 ## S3 — Fase 2: variantes de detección y rectas residuales
 
-**Estado: pendiente.** Es el barrido del resto del directorio, archivo por archivo.
+**Estado: inventario cerrado, cero archivos pendientes de migrar.** Es el barrido del resto del
+directorio, archivo por archivo: el resultado es **0 migrar, 2 diferir, el resto archivar**, porque
+los algoritmos con valor ya están portados con mejor calidad que el original.
 
 | Archivo | Líneas | Estado | Porqué |
 |---|---|---|---|
 | `canny_detector2.m` | 149 | **archivar** | Prototipo reducido de `circle_detector.m`, no un algoritmo distinto: `DerivGauss(I,7)` (kernel 7×7, contra el 5×5 ratificado), umbral fijo `0.4/0.16` sobre magnitud normalizada (contra Otsu automático), NMS por 4 sectores sin interpolación, histéresis de **profundidad 1** (`find(gnh>0)` una sola vez antes del bucle), sin Hough y con rutas Windows hardcodeadas. |
-| `findLineas.m` | 51 | por clasificar | Sin inspeccionar. |
-| `soloBordes1.m` | 33 | por clasificar | Sin inspeccionar. |
-| `soloBordes.m` | 4 | por clasificar | Sin inspeccionar; por tamaño, probable envoltorio. |
-| `Track.m` | 41 | por clasificar | Sin inspeccionar; `circle_detector.m` lo referencia sólo en comentarios. |
-| `mascara.m` | 11 | por clasificar | Referenciado en comentarios del driver (`circle_detector.m:190`). |
+| `findLineas.m` | 51 | **diferido** | Agrupa píxeles de borde en segmentos por filas y los parte cuando `std(A) > umbral && xIndex(cnt)-xIndex(cnt-1) >= ancho*0.20` (`findLineas.m:37`); umbrales normalizados, no px. Sus dos únicas llamadas están comentadas (`circle_detector.m:310-311`) y **no** es Hough: el port ya mide rectas con `hough_lineas.py` + `linea_robusta.py` + `trazo_linea.py`. Sin consumidor no se migra. |
+| `Track.m` | 41 | **archivar** | Histéresis **recursiva**: `FindConnectedWeakEdges` se llama a sí misma por vecindad 3×3 (`Track.m:34`) y sube `RecursionLimit` a 10000 (`Track.m:5`). El port ya tiene la versión no recursiva (`edge_track_hyst.py`) y AGENTS.md §6.1 prohíbe la recursiva: migrar esto sería un retroceso. Llamada sólo en comentarios (`circle_detector.m:222`). |
+| `mascara.m` | 11 | **archivar** | Máscara binaria que anula un borde de `px` píxeles (`mascara.m:7-10`); el `18` vive en el llamador. Sin consumidor: las dos llamadas están comentadas (`circle_detector.m:82,189`). Se escribe en dos líneas de slicing si aparece el caso. |
+| `soloBordes1.m` | 33 | **archivar** | Script interactivo, no algoritmo: rutas Windows fijas (`:3,6`), dibuja rectas y guarda figuras con `xlswrite`. Es Fase 3 (salida), y del original, no del producto. |
+| `soloBordes.m` | 4 | **archivar** | Envoltorio de una línea: `puntos = load(nombre)`. Sin contenido algorítmico; llamada comentada (`circle_detector.m:86`). |
 | `Copy_of_NonMaxSupDTh.m`, `Copy_of_RecortarIM.m`, `NonMaxSupInterpolation - copia.m`, `DThEdgeTrack seguidor.m`, `houghCircles.asv` | — | **archivar** | Copias y borradores del propio autor; sus originales ya están migrados. |
 | `prueba.m`, `prueba.fig`, `new.txt`, `result.m`, `hs_err_pid9796.log` | — | **archivar** | Artefactos de sesión y un volcado de JVM; no son código del producto. |
 
@@ -102,13 +104,22 @@ algoritmo nuevo (borde subpíxel por momento) en lugar de una política de ajust
 
 ## S6 — Honestidad del inventario
 
-Cinco archivos de este documento no fueron leídos: `Circulo1.m`, `Circulo_3P.m`,
-`findLineas.m`, `soloBordes.m`, `soloBordes1.m`, `Track.m`, `mascara.m`. Su estado es
-"por clasificar" o "archivar (por inspeccionar)", nunca "archivado". Ninguna fase se cierra
-sin haberlos inspeccionado.
+**Los siete archivos que este documento declaraba sin leer ya se inspeccionaron**
+(`Circulo1.m`, `Circulo_3P.m`, `findLineas.m`, `soloBordes.m`, `soloBordes1.m`, `Track.m`,
+`mascara.m`): no queda ninguno en estado "por clasificar". El inventario se cerró leyendo cada
+archivo, no por inferencia del nombre ni del tamaño — y esa lectura cambió dos veredictos que el
+nombre sugería: `Track.m` parecía migrable y es una histéresis recursiva que el port ya resolvió
+sin recursión, y `mascara.m` parecía una utilidad viva y no tiene ningún consumidor.
 
 ## Log
 
+**L6** (clasificación asistida, 2026-12-01): los siete archivos que el inventario declaraba sin
+leer se clasificaron con un explorer y **se verificaron uno por uno** antes de escribirlos acá.
+Dos veredictos cambiaron respecto de lo que la lectura rápida proponía: `Track.m` venía como
+"migrar" y es una histéresis **recursiva** que el port ya reemplazó por la no recursiva, así que se
+**archiva**; `mascara.m` venía como "migrar" y no tiene ningún consumidor (sus dos llamadas están
+comentadas), así que se **archiva**. Resultado de la fase: **0 migrar, 2 diferir, 5 archivar**, y
+ningún archivo queda en "por clasificar".
 **L1** (usuario, 2026-12-01): "Vamos en este orden Fase 3, Fase 4, Fase 5, Fase 2. Ahora
 solo reenumeralas. despues busca las diferencias entre canny_detector y canny_detector2.
 esto para ver que si vale la pena migrar y que no. A bote pronto deberiamos iniciar con
