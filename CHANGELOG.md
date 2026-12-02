@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.9.1](https://github.com/JoseloCelis/ODIN/compare/v0.9.0...v0.9.1) (2026-12-02)
+
+
+### Bug Fixes
+
+* **ci:** corregir las notas de release que anunciaban lo no entregado ([3242473](https://github.com/JoseloCelis/ODIN/commit/324247338387632db73733e36984c6b777d3f751))
+* **ci:** impedir que las notas afirmen superficie de usuario sin cambios en la UI ([0e81465](https://github.com/JoseloCelis/ODIN/commit/0e81465ce14f0d7dd4e64967cc38bd6c6465bdc2))
+* **ci:** quitar la contradicción del prompt de notas de release ([a2306df](https://github.com/JoseloCelis/ODIN/commit/a2306dfef0adc8d4408ca5ded1f40c78482e5e97))
+
 ## [0.9.0](https://github.com/JoseloCelis/ODIN/compare/v0.8.0...v0.9.0) (2026-12-02)
 
 
