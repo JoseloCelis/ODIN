@@ -59,7 +59,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T2 | Escritores CSV, una función por tipo de medición, sin ruta compartida que admita ambas. Test de bytes exactos (`,` `.` CRLF). | S2, S3, S8, S11 | `src/odin/utils/` | `feat(utils): exportar mediciones…` | **hecho** — #115 (`d2556f3`, v0.8.0) |
 | T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` | **hecho** — #122 (`2a707c3`, v0.9.0), dos commits: implementación y arreglo del test |
 | T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | `feat(UI): agregar la exportación de mediciones al menú` | **hecho** — issue #119. En GTK4 la sensibilidad de un ítem de `Gio.Menu` se cambia en su `Gio.SimpleAction` (`set_enabled`), no en el ítem; el ítem sigue a su acción. |
-| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119. La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). |
+| T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119. La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). Las dos geometrías guardan su medición en el **marco de la imagen completa**. |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — | pendiente (issue #120) |
 
 **Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
@@ -81,6 +81,20 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
 
 ## Log
 
+- **L17** (corrección, 2026-12-02) — La verificación independiente, posterior a la
+  **primera revisión nativa aprobada**, encontró dos defectos que los revisores no vieron:
+  (a) **ALTA**, las dos rutas de recta guardaban `medir_trazo` en el marco del recorte —con
+  recorte activo el archivo exportado mentía— mientras el círculo ya trasladaba; (b) **MEDIA**,
+  una corrida que termina sin medir dejaba vivo el estado de export de la corrida anterior.
+  Arreglados en `c7be2d9` (un solo `_desplazamiento_recorte`, traslado antes de mostrar y de
+  guardar, olvido al arrancar cada corrida con despacho por `GLib.idle_add`), con RED observado
+  y cuatro tests nuevos, incluido uno con recorte 50/30 que exige las coordenadas de la imagen.
+  **Segunda revisión nativa aprobada y quemada**: `review-af1a506bfb15248e`. Aparte, `2d306e6`
+  corrige el lector de un test de arranque que partía la línea en U+2028 (defecto previo del
+  test, no del log). Suite: **598 passed, 1 skipped, 1 xfailed** y **1 fallo previo ajeno**:
+  `tests/unit/Procesamiento/test_geometria_prop.py::test_prop_invariancia_rotacion_y_reflexion`
+  con una nube degenerada (20 copias del mismo punto) — invariante de rotación sin sentido ahí;
+  queda para su propio issue, sin tocar.
 - **L16** (corte de entrega, 2026-12-02) — T4 y T5 van en **un solo commit funcional**
   (`383a9ae`, 778 líneas: 250 de código, 528 de tests) más `00396cf` (tests del XLSX) y
   `67b8602`/este (documento y espejo). No se parte en rebanadas menores porque las dos
