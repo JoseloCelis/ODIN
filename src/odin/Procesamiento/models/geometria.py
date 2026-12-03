@@ -17,12 +17,13 @@ Criterios de diseño (bloque «T4 — criterios de diseño del clasificador»):
    toda recta es un círculo de radio enorme y el clasificador elegiría
    círculo siempre.
 3. Confianza `(peor - mejor) / peor`, con `1.0` cuando el peor es infinito y
-   `0.0` cuando la diferencia no supera el ruido del propio cálculo. Sin ese
+   `0.0` cuando el peor residual no supera el ruido del propio cálculo. Sin ese
    piso, un conjunto que los dos modelos ajustan a nivel de redondeo decide por
    cuál residual quedó en `0`, y una transformación rígida cambia la decisión:
    tres puntos no colineales determinan una circunferencia exacta, así que el
    residual del círculo es idénticamente `0` y la confianza deja de comparar
-   geometrías.
+   geometrías. El piso es relativo a la extensión (`RUIDO_RELATIVO`) y no una
+   diferencia en ulps: el error acumulado escala con el conjunto.
 4. Falla cerrado. `confianza < umbral_confianza` ⇒ `geometria=None` y se
    exponen ambos candidatos para que el operador decida.
 5. Degenerados no lanzan. Menos de 3 puntos, valores no finitos o duplicados
@@ -53,12 +54,16 @@ UMBRAL_CONFIANZA: Final = 0.75
 TOLERANCIA_PX: Final = 2.0
 FACTOR_RADIO_MAX: Final = 4.0
 
-# Cuántos ulps de la extensión se consideran indistinguibles de cero. Los dos
-# residuales son longitudes medidas a la escala de la extensión, y se calculan
-# con un centrado, un SVD, las ecuaciones normales del ajuste algebraico y dos
-# medianas: el error acumulado es de un puñado de ulps, no de uno. Por debajo de
-# esa diferencia dos residuales son el mismo número en esta aritmética.
-ULPS_DE_RUIDO: Final = 8
+# Fracción de la extensión por debajo de la cual un residual es indistinguible
+# del ruido del propio cálculo. Los dos residuales son longitudes medidas a la
+# escala del conjunto y se obtienen con un centrado, un SVD, las ecuaciones
+# normales del ajuste algebraico y dos medianas: el error de redondeo acumulado
+# crece con la extensión multiplicada por la raíz de la precisión de máquina, no
+# con un ulp. Por debajo de ese piso los dos modelos ajustan «perfecto», no hay
+# evidencia para decidir, y rotar o reflejar la nube no puede cambiar la
+# decisión (medido: 8 ulps de 168px son 2.3e-13, y una rotación de 1.19e-7 rad
+# movía el residual de 0 a 3.1e-13).
+RUIDO_RELATIVO: Final = float(np.sqrt(np.finfo(np.float64).eps))
 
 
 class Geometria(Enum):
@@ -101,8 +106,8 @@ def _motivo_degenerado(arreglo: np.ndarray) -> str | None:
 
 
 def _piso_de_ruido(extension: float) -> float:
-    """Diferencia de residuales por debajo de la cual son el mismo número."""
-    return ULPS_DE_RUIDO * float(np.spacing(extension))
+    """Residual por debajo del cual un ajuste es indistinguible del ruido."""
+    return RUIDO_RELATIVO * extension
 
 
 def _resultado_degenerado(motivo: str) -> EvidenciaGeometria:
@@ -205,9 +210,9 @@ def clasificar_geometria(
     if radio is None or not math.isfinite(radio) or radio > factor_radio_max * extension:
         residual_circulo = math.inf
 
-    # Criterio 3: confianza como separación relativa de residuales. Una
-    # diferencia por debajo del ruido del cálculo no es una diferencia: los dos
-    # modelos empatan y no hay evidencia para decidir (ver `ULPS_DE_RUIDO`).
+    # Criterio 3: confianza como separación relativa de residuales. Si el peor
+    # residual no supera el ruido del cálculo, los dos modelos empatan y no hay
+    # evidencia para decidir (ver `RUIDO_RELATIVO`).
     mejor = min(residual_recta, residual_circulo)
     peor = max(residual_recta, residual_circulo)
     piso_ruido = _piso_de_ruido(extension)
@@ -215,7 +220,7 @@ def clasificar_geometria(
         confianza = 0.0
     elif math.isinf(peor):
         confianza = 1.0
-    elif peor - mejor <= piso_ruido:
+    elif peor <= piso_ruido:
         confianza = 0.0
     else:
         confianza = (peor - mejor) / peor

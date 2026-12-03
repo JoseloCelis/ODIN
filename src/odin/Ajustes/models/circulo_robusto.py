@@ -44,7 +44,8 @@ FRACCION_MINIMA_SUPERVIVIENTES = 0.2
 # Piso mínimo de la banda, en ULPs de la extensión del conjunto. Sin él, con
 # datos exactos el MAD vale 0, el piso vale 0 y la banda se cierra hasta
 # rechazar puntos limpios (medido: retenía 332 de 500). Es el mismo instrumento
-# que `geometria.ULPS_DE_RUIDO`.
+# que `geometria._piso_de_ruido`, con otra unidad: allí el piso es una fracción
+# de la extensión (`RUIDO_RELATIVO`), aquí unos pocos ulps.
 ULPS_DE_RUIDO = 16
 
 
