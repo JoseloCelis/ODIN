@@ -61,6 +61,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | `feat(UI): agregar la exportación de mediciones al menú` | **hecho** — issue #119. En GTK4 la sensibilidad de un ítem de `Gio.Menu` se cambia en su `Gio.SimpleAction` (`set_enabled`), no en el ítem; el ítem sigue a su acción. |
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119. La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). Las dos geometrías guardan su medición en el **marco de la imagen completa**. |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — | pendiente (issue #120) |
+| T7 | Definir `xRecorte`/`yRecorte` en **todos** los caminos de `recortar_imagen`: hoy los dos *return* de imagen completa los dejan con el valor del recorte anterior y la medición sale desplazada (S1, contrato de marco). | S1 | `src/odin/utils/handleImage.py` | — | pendiente (issue #127) — deuda pre-existente, acordada para después de mergear #126 |
 
 **Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
 guarda la medición tipada con su procedencia y la exporta a CSV o `.xlsx` desde el menú—
@@ -81,6 +82,12 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
 
 ## Log
 
+- **L18** (entrega, 2026-12-02) — PR **#126** abierto contra `main` con T4-T5, CI en
+  verde (`check`, `security`, `test`). El registro de #127 queda como **T7**: al volver a
+  «Imagen Completa», `recortar_imagen` retorna sin redefinir `xRecorte`/`yRecorte` y el
+  controlador aplica el desplazamiento viejo, que es el mismo invariante de marco un nivel
+  más abajo. Decisión del usuario: **issue ahora (#127), arreglo después de mergear #126**,
+  no en esta rama.
 - **L17** (corrección, 2026-12-02) — La verificación independiente, posterior a la
   **primera revisión nativa aprobada**, encontró dos defectos que los revisores no vieron:
   (a) **ALTA**, las dos rutas de recta guardaban `medir_trazo` en el marco del recorte —con
