@@ -111,7 +111,7 @@ Rechazos en `:52-59`, guarda de entrada vacía en `:66-68` y retorno `:104-108`;
 >    0.366 (no reportada). Resolverlo exige top-k de radios, fuera de alcance.
 
 `UMBRAL_AMBIGUEDAD = 0.5` y `SEPARACION_AMBIGUEDAD_PX = 6.0`. El umbral se bajó
-de 0.8 con medición (S14 de `odd/tasks/fase3-salida.md`): sobre
+de 0.8 con medición (S15 de `odd/tasks/fase3-salida.md`): sobre
 `Imagenes_círculo_DICLECI/` los cinco anillos reales dan **0,159–0,207** y el
 arco `1.575_9` da **0,727**, así que 0.5 queda entre los dos regímenes con 2,4x
 de margen sobre el real más alto y 1,45x por debajo del arco. Ambigüedad en

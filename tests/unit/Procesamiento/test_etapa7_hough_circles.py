@@ -402,7 +402,7 @@ def test_un_diametro_cero_o_negativo_vuelve_a_automatico():
 
 @_requiere_controlador
 def test_el_estado_detectado_no_lleva_aviso_de_ambiguedad():
-    """S14: la ambigüedad ya no llega a la UI porque no se mide.
+    """S15: la ambigüedad ya no llega a la UI porque no se mide.
 
     Antes el subtítulo agregaba «· revisar: hay otro candidato parecido» y el
     diámetro se medía igual. Ahora el controlador rechaza antes de mostrar nada,

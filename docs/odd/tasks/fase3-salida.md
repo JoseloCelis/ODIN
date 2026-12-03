@@ -70,7 +70,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119 (merge `b6285c6`, v0.10.0). La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). Las dos geometrías guardan su medición en el **marco de la imagen completa**. |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). | S13 | — (read-only: scripts en `/tmp`) | — | **hecho** — issue #120 (2026-12-03), medición read-only sin commits ni tests nuevos. 9/9 listas son **anillos completos** (cobertura 1,0 y hueco 0° en todas); calibración **afín** `r_px = 4,2997·n − 1,447` (rms 0,35 px, máx 0,52 px), mejor que la proporcional. Ver S13. |
 | T7 | Definir `xRecorte`/`yRecorte` en **todos** los caminos de `recortar_imagen`: hoy los dos *return* de imagen completa los dejan con el valor del recorte anterior y la medición sale desplazada (S1, contrato de marco). | S1 | `src/odin/utils/handleImage.py` | — | pendiente (issue #127) — deuda pre-existente, acordada para después de mergear #126 |
-| T8 | **Deuda acordada**: extender el pipeline para arcos — buscar más allá de `r0 = min(alto,ancho)/2` y admitir centros fuera del cuadro, para que los 44 disparos de arco de `Imagenes_círculo_DICLECI/` se puedan medir. Hoy el radio máximo medible es 192,6 µm (S14). | S14 | `src/odin/Procesamiento/models/hough_circles.py` | — | deuda: issue propio «Extender el pipeline para arcos» cuando el usuario lo decida |
+| T8 | **Deuda acordada**: extender el pipeline para arcos — buscar más allá de `r0 = min(alto,ancho)/2` y admitir centros fuera del cuadro, para que los 44 disparos de arco de `Imagenes_círculo_DICLECI/` se puedan medir. Hoy el radio máximo medible es 192,6 µm (S15). | S15 | `src/odin/Procesamiento/models/hough_circles.py` | — | deuda: issue propio «Extender el pipeline para arcos» cuando el usuario lo decida |
 
 **Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
 guarda la medición tipada con su procedencia y la exporta a CSV o `.xlsx` desde el menú—
@@ -102,7 +102,7 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
   anillo grueso con dispersión radial de ±40 px: es exactamente el tipo de dato
   con outliers que `circulo_robusto` resuelve.
 
-- **S14** — La otra serie, `Nueva carpeta/Imagenes_círculo_DICLECI/`
+- **S15** — La otra serie, `Nueva carpeta/Imagenes_círculo_DICLECI/`
   (66 BMP 4608x3288 24bpp), **sí** es la de "círculos grandes tomados por
   partes", y se parte en dos mitades por una frontera medida, no supuesta.
   **Sirven como patrón los 6 grupos completos en cuadro** — `30u`, `0.050`,
@@ -150,7 +150,10 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
   Y **la app deja de medir un radio no dominante**: antes avisaba en la UI y
   medía igual; ahora reporta el fallo, no llama a `LSC` y sugiere declarar el
   diámetro a mano. El diámetro declarado por el operador no pasa por la
-  estimación y nunca se rechaza (test propio).
+  estimación y nunca se rechaza (test propio). Al rechazar, la corrida **olvida
+  el diámetro estimado** (`olvidar_detectado`): dejarlo en pantalla junto al
+  error haría creer que describe esta toma. Lo señaló la revisión nativa y se
+  comprobó que `EstadoDiametro` no se reinicia en ningún otro camino.
   **Alcance de la evidencia**: 5 anillos reales + 1 arco. El umbral es medido,
   no supuesto, pero la muestra de arcos es de una sola toma; ampliarla es parte
   de T8.

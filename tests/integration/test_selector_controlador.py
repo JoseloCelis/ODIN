@@ -24,7 +24,7 @@ from gi.repository import GdkPixbuf
 
 from src.odin.Ajustes import MedicionCirculo, MedicionTrazo
 from src.odin.Ajustes.models import cobertura_angular
-from src.odin.Procesamiento import EvidenciaGeometria, Geometria
+from src.odin.Procesamiento import EvidenciaGeometria, Geometria, UMBRAL_AMBIGUEDAD
 from src.odin.controllers import main_controller
 from src.odin.utils import Recorte, handle as puente_imagen
 from src.odin.utils.salida_mediciones import Procedencia
@@ -522,8 +522,8 @@ def test_criterio_3_el_fallo_de_circulo_se_reporta_sin_excepcion(monkeypatch):
     assert ventana.btn_procesar.sensitive is True
 
 
-def test_s14_sin_radio_dominante_no_se_mide(monkeypatch):
-    """S14: dos candidatos de radio casi iguales no se miden.
+def test_s15_sin_radio_dominante_no_se_mide(monkeypatch):
+    """S15: dos candidatos de radio casi iguales no se miden.
 
     Medido sobre `Imagenes_círculo_DICLECI/`: los anillos reales dan ambigüedad
     **0,159-0,207** y el arco `1.575_9` da **0,727** midiendo un radio espurio de
@@ -536,14 +536,23 @@ def test_s14_sin_radio_dominante_no_se_mide(monkeypatch):
     _instalar_idle_sincrono(monkeypatch)
 
     controlador.establecer_geometria(0)  # Círculo
-    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = 0.5
+    # El 0,5 es la decisión medida en S15, no un literal de conveniencia: se
+    # afirma contra la constante real para que una regresión a 0,8 se delate.
+    assert UMBRAL_AMBIGUEDAD == 0.5
+    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = UMBRAL_AMBIGUEDAD
     modulos["aproxHough"].estimar_radio_dominante = Mock(
         return_value=(151.5, 55, 0.727)
     )
 
+    # Un diámetro de la corrida anterior no debe sobrevivir al rechazo: sería
+    # un valor de otra imagen junto a un error que dice que no se midió.
+    controlador.estado_diametro.registrar_detectado(853.3)
+
     controlador._tarea_pesada_computacional()
 
     assert ventana.exitos == 0
+    assert controlador.estado_diametro.detectado is None
+    assert controlador.estado_diametro.valor_visible() == 0.0
     assert len(ventana.alertas) == 1
     _titulo, mensaje, es_error = ventana.alertas[0]
     assert es_error is True
@@ -553,14 +562,14 @@ def test_s14_sin_radio_dominante_no_se_mide(monkeypatch):
     assert ventana.btn_procesar.sensitive is True
 
 
-def test_s14_el_radio_declarado_por_el_operador_no_se_rechaza(monkeypatch):
+def test_s15_el_radio_declarado_por_el_operador_no_se_rechaza(monkeypatch):
     """La ambigüedad no aplica a un diámetro declarado: ahí no se estima nada."""
     ventana = _FakeVentana()
     controlador, modulos, _bordes = _controlador(ventana)
     _instalar_idle_sincrono(monkeypatch)
 
     controlador.establecer_geometria(0)  # Círculo
-    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = 0.5
+    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = UMBRAL_AMBIGUEDAD
     controlador.estado_diametro.declarar_usuario(20.0)
 
     controlador._tarea_pesada_computacional()

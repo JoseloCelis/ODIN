@@ -21,7 +21,7 @@ from scipy.ndimage import maximum_filter
 # segundo candidato supera esta fracción del primero, la detección se reporta
 # como ambigua en lugar de presentarse como certera.
 #
-# Bajado de 0,8 a 0,5 con medición (S14 de fase3-salida, 2026-12-03): los cinco
+# Bajado de 0,8 a 0,5 con medición (S15 de fase3-salida, 2026-12-03): los cinco
 # anillos reales medidos de `Imagenes_círculo_DICLECI/` dan 0,159–0,207, mientras
 # el arco `1.575_9` da **0,727** y con 0,8 pasaba raspando. Ahí el perfil radial
 # del gradiente es plano (−0,9 % sobre la mediana, sin máximo local en

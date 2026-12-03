@@ -69,11 +69,19 @@ class EstadoDiametro:
     def registrar_detectado(self, diametro: float) -> None:
         """Guarda lo que estimó el barrido. No cuenta como decisión del usuario.
 
-        Ya no transporta ambigüedad (S14 de fase3-salida): con dos candidatos de
+        Ya no transporta ambigüedad (S15 de fase3-salida): con dos candidatos de
         radio casi iguales el controlador no mide, así que no queda un valor
         detectado que marcar como dudoso.
         """
         self.detectado = float(diametro)
+
+    def olvidar_detectado(self) -> None:
+        """Descarta la estimación del barrido. El valor del operador no se toca.
+
+        Se usa cuando la corrida rechaza medir (S15): dejar el diámetro de la
+        imagen anterior junto al error haría creer que describe esta toma.
+        """
+        self.detectado = None
 
     def declarar_usuario(self, diametro: float | None) -> float | None:
         """Marca un valor escrito a mano. `None` o <= 0 vuelve a automático."""
@@ -427,7 +435,7 @@ class OdinController:
             return False
 
         if origen == "automatico" and (ambiguedad >= self.aproxHough.UMBRAL_AMBIGUEDAD):
-            # S14: con dos candidatos de radio casi iguales no hay un radio
+            # S15: con dos candidatos de radio casi iguales no hay un radio
             # dominante. Antes se avisaba en la UI y se medía igual, y eso
             # produjo un radio espurio de 151,5 px sobre un arco cuyo perfil
             # radial es plano (medido en `1.575_9`). Mejor no medir que medir
@@ -440,6 +448,7 @@ class OdinController:
                 f"{self.aproxHough.UMBRAL_AMBIGUEDAD:.2f}), así que no hay un "
                 "radio dominante. Declare el diámetro a mano si lo conoce.",
             )
+            GLib.idle_add(self._limpiar_diametro_detectado)
             return False
 
         if origen == "automatico":
@@ -705,6 +714,22 @@ class OdinController:
     def _mostrar_diametro_detectado(self, diametro: float) -> bool:
         """Corre en el hilo principal, vía GLib.idle_add."""
         self.estado_diametro.registrar_detectado(diametro)
+        if not self.estado_diametro.es_manual:
+            self._escribir_campo_diametro(
+                self.estado_diametro.valor_visible()
+            )
+        self.main_window.row_diametro.set_subtitle(
+            self.estado_diametro.texto_estado()
+        )
+        return False
+
+    def _limpiar_diametro_detectado(self) -> bool:
+        """Olvida el diámetro estimado: esta corrida no midió nada.
+
+        Corre en el hilo principal, vía GLib.idle_add. Sólo toca el valor del
+        barrido; un diámetro declarado por el operador no se descarta nunca.
+        """
+        self.estado_diametro.olvidar_detectado()
         if not self.estado_diametro.es_manual:
             self._escribir_campo_diametro(
                 self.estado_diametro.valor_visible()
