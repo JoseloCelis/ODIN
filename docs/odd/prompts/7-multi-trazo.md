@@ -6,7 +6,7 @@ Antes de escribir nada, leé `AGENTS.md` (reglas del proyecto) y `MEMORY.md` (le
 ## Objetivo
 
 Hoy el controlador mide **un trazo por recorte**. En una imagen completa (p. ej.
-`src/data/images/Lineas Servicio Micrometrologia/600mm_Imag0000.bmp`) hay dos o más trazos y
+`data/images/Lineas Servicio Micrometrologia/600mm_Imag0000.bmp`) hay dos o más trazos y
 solo se mide el que cae dentro del rectángulo arrastrado. Extender a multi-trazo: detectar
 todos los trazos presentes y medir ancho y centro de cada uno.
 
