@@ -77,6 +77,19 @@ def matriz_a_pixbuf(matriz_numpy: np.ndarray) -> GdkPixbuf.Pixbuf | None:
     )
     return pixbuff
 
+def _imagen_completa(self: Any) -> np.ndarray:
+    """Devuelve la imagen completa y fija el marco: sin recorte, offset cero.
+
+    Es la única definición del marco del recorte: si se devuelve la imagen
+    entera, `xRecorte`/`yRecorte` no pueden conservar el valor de un recorte
+    anterior, porque el controlador los descuenta de la medición y el archivo
+    exportado mentiría (#127, T7).
+    """
+    self.xRecorte = 0
+    self.yRecorte = 0
+    return self.image_loaded.copy()
+
+
 def recortar_imagen(self: Any) -> np.ndarray | None:
         #Calcula el área de recorte real sobre la matriz NumPy original."""
         if self.image_loaded is None:
@@ -84,7 +97,7 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
 
         # Si el modo seleccionado es "Imagen Completa" (índice 0), devolvemos todo
         if self.combo_recorte.get_selected() == 0:
-            return self.image_loaded.copy()
+            return _imagen_completa(self)
 
         # Las coordenadas del arrastre las crea `on_drag_end`. Sin un arrastre
         # previo no existen y leerlas reventaba con `AttributeError`.
@@ -95,7 +108,7 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
             registro.debug(
                 "Recorte: sin arrastre registrado; se procesa la imagen completa"
             )
-            return self.image_loaded.copy()
+            return _imagen_completa(self)
 
         # Dimensiones de la matriz original
         alto_imagen, ancho_imagen = self.image_loaded.shape[:2]
@@ -105,7 +118,7 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
         alto_widget = self.image_container.get_height()
 
         if ancho_widget == 0 or alto_widget == 0:
-            return self.image_loaded.copy()
+            return _imagen_completa(self)
 
         # Al usar Gtk.ContentFit.CONTAIN, la imagen se escala manteniendo el aspecto.
         # Calculamos el factor de escala que aplicó GTK:
@@ -134,7 +147,7 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
 
         # Si el recuadro es ridículamente pequeño (un clic fantasma), procesa completa
         if abs(x2 - x1) < 5 or abs(y2 - y1) < 5:
-            return self.image_loaded.copy()
+            return _imagen_completa(self)
 
         # ¡Slicing puro de NumPy! Extraemos la submatriz
         submatriz = self.image_loaded[y1:y2, x1:x2]

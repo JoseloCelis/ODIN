@@ -685,11 +685,13 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
 def test_sin_atributos_de_recorte_ambas_ramas_midieron_con_desplazamiento_cero(
     monkeypatch,
 ):
-    """Modo imagen completa: `recortar_imagen` no define `xRecorte`/`yRecorte`.
+    """Ventana sin atributos de recorte: el desplazamiento leído es cero.
 
-    Las dos ramas leen el mismo desplazamiento y, sin atributos, es cero: la
+    La ventana todavía no pasó por `recortar_imagen` (que fija el marco en
+    todos sus caminos), así que el `getattr` del controlador es el que evita
+    reventar el hilo de fondo. Las dos ramas leen el mismo desplazamiento: la
     medición se guarda en el marco de la imagen completa —que en este modo
-    coincide con el de trabajo— en lugar de reventar el hilo de fondo.
+    coincide con el de trabajo—.
     """
     ventana = _FakeVentana()
     del ventana.xRecorte

@@ -139,6 +139,51 @@ def test_recorte_sin_arrastre_devuelve_imagen_completa(imagen_gris) -> None:
     assert np.array_equal(recorte, imagen_gris)
 
 
+# --- R5: la imagen completa siempre deja el marco en cero -----------------
+
+
+def test_volver_a_imagen_completa_anula_el_marco_del_recorte(imagen_gris) -> None:
+    """Un recorte previo no puede sobrevivir al volver a «Imagen Completa».
+
+    `recortar_imagen` asignaba `xRecorte`/`yRecorte` sólo en el camino de
+    recorte: los retornos de imagen completa los dejaban con el valor del
+    recorte anterior, y `_desplazamiento_recorte` descontaba entonces un offset
+    que ya no existía, guardando la medición desplazada (#127, T7).
+    """
+    contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
+    ventana = _ventana(imagen_gris, 1, contenedor)
+
+    recorte = handleImage.recortar_imagen(ventana)
+    assert recorte.shape == (100, 100), "el recorte no tomó el rectángulo"
+    assert (ventana.xRecorte, ventana.yRecorte) == (10, 20)
+
+    # El operador vuelve a «Imagen Completa» sobre la misma ventana.
+    ventana.combo_recorte = _ComboRecorte(0)
+    completa = handleImage.recortar_imagen(ventana)
+
+    assert completa.shape == imagen_gris.shape
+    assert (ventana.xRecorte, ventana.yRecorte) == (0, 0), (
+        "el marco del recorte sobrevive al volver a la imagen completa"
+    )
+
+
+def test_un_recuadro_descartado_tambien_anula_el_marco(imagen_gris) -> None:
+    """El recuadro descartado por diminuto devuelve la completa: marco cero.
+
+    Ese camino ya había escrito `xRecorte`/`yRecorte` antes de descartar el
+    rectángulo, así que devolvía la imagen entera con el marco del recuadro.
+    """
+    contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=12.0, y2=22.0)
+    ventana = _ventana(imagen_gris, 1, contenedor)
+
+    recorte = handleImage.recortar_imagen(ventana)
+
+    assert recorte.shape == imagen_gris.shape
+    assert (ventana.xRecorte, ventana.yRecorte) == (0, 0), (
+        "un recuadro descartado deja el marco del recuadro en la imagen completa"
+    )
+
+
 # --- R4: la coordenada Y sale del eje Y ----------------------------------
 
 
