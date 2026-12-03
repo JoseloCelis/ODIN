@@ -8,7 +8,7 @@ Dos niveles:
    del círculo real, pipeline ①→⑨ completo. Se activa con
    `ODIN_TEST_LENTO=1` porque el pipeline en Python puro tarda ~20 s.
 
-Ambos se saltan si el dataset (`odin/data/`, gitignorado) no está presente.
+Ambos se saltan si el dataset (`data/`, gitignorado) no está presente.
 """
 
 import os
