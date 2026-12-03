@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.4](https://github.com/JoseloCelis/ODIN/compare/v0.10.3...v0.10.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* **utils:** el recorte devuelve su marco en vez de escribirlo en la vista ([26a7286](https://github.com/JoseloCelis/ODIN/commit/26a7286839ed46940eee857a905eca5e11701a66))
+* **utils:** el recorte devuelve su marco en vez de escribirlo en la vista ([d5f95dd](https://github.com/JoseloCelis/ODIN/commit/d5f95dd6646242923ad3208cc46f4ddffafc8cff))
+
 ## [0.10.3](https://github.com/JoseloCelis/ODIN/compare/v0.10.2...v0.10.3) (2026-12-03)
 
 
