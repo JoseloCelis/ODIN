@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.2](https://github.com/JoseloCelis/ODIN/compare/v0.10.1...v0.10.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **utils:** anular el marco del recorte al devolver la imagen completa ([462bfbc](https://github.com/JoseloCelis/ODIN/commit/462bfbca5196ec33f00d1e975e6e579ef876bcf1))
+* **utils:** anular el marco del recorte al devolver la imagen completa ([6f0fd7b](https://github.com/JoseloCelis/ODIN/commit/6f0fd7b21132dbd7efe75a45e15c6b6207f8e53a))
+
 ## [0.10.1](https://github.com/JoseloCelis/ODIN/compare/v0.10.0...v0.10.1) (2026-12-03)
 
 
