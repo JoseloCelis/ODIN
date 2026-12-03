@@ -491,10 +491,12 @@ class OdinController:
     def _desplazamiento_recorte(self) -> np.ndarray:
         """Desplazamiento del marco del recorte al de la imagen completa.
 
-        `recortar_imagen` sólo define `xRecorte`/`yRecorte` cuando el modo es
-        de recorte y hubo un arrastre: en imagen completa no existen y el
-        desplazamiento es cero. Es la única definición del marco y la
-        comparten las ramas de círculo y de recta.
+        `recortar_imagen` fija `xRecorte`/`yRecorte` en todo camino: con
+        recorte quedan en el origen del recorte y, al devolver la imagen
+        completa, vuelven a cero. El `getattr` cubre el caso de una ventana que
+        todavía no pasó por el recorte, donde el desplazamiento también es cero.
+        Es la única definición del marco y la comparten las ramas de círculo y
+        de recta.
         """
         return np.array(
             [
