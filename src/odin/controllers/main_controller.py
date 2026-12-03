@@ -457,19 +457,13 @@ class OdinController:
             )
             return False
 
-        aviso = (
-            " (revisar: hay otro candidato parecido)"
-            if ambiguedad >= self.aproxHough.UMBRAL_AMBIGUEDAD
-            else ""
-        )
         registro.info(
-            "Radio %.1f px (diámetro %.1f) [%s], pico %s, ambiguedad %.2f%s",
+            "Radio %.1f px (diámetro %.1f) [%s], pico %s, ambiguedad %.2f",
             radio,
             2 * radio,
             origen,
             pico,
             ambiguedad,
-            aviso,
         )
 
         puntosFiltrados = self.circleFilter.find_circle(
