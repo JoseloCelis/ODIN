@@ -422,9 +422,9 @@ def test_un_empate_a_nivel_de_ruido_falla_cerrado_y_no_decide():
     confianza no comparaba geometrías sino redondeo, y una transformación rígida
     la hacía cruzar el umbral.
 
-    Fijado aquí: cuando la diferencia de residuales no supera el ruido del
-    propio cálculo, no hay evidencia de geometría y se falla cerrado con
-    confianza `0`, de forma determinista e invariante.
+    Fijado aquí: cuando el peor residual no supera el ruido del propio cálculo,
+    no hay evidencia de geometría y se falla cerrado con confianza `0`, de forma
+    determinista e invariante.
     """
     # Semilla 3: triángulo rectángulo de catetos 2px. Tres puntos determinan una
     # circunferencia exacta, así que el residual del círculo es idénticamente 0.
@@ -433,6 +433,38 @@ def test_un_empate_a_nivel_de_ruido_falla_cerrado_y_no_decide():
     rotado = triangulo @ np.array([[coseno, -seno], [seno, coseno]]).T
 
     for etiqueta, puntos in (("base", triangulo), ("rotado", rotado)):
+        evidencia = clasificar_geometria(puntos)
+        assert evidencia.geometria is None, etiqueta
+        assert evidencia.confianza == pytest.approx(0.0, abs=1e-12), etiqueta
+        assert evidencia.candidatos == (Geometria.CIRCULO, Geometria.RECTA), etiqueta
+
+
+def test_el_ruido_de_la_rotacion_no_desempata_a_escala_de_pixeles():
+    """Criterio 3 — el error de redondeo escala con el conjunto, no con un ulp.
+
+    Contraejemplo reducido por Hypothesis en la semilla 16 de
+    `test_prop_invariancia_rotacion_y_reflexion`: 18 copias exactas de un punto,
+    una copia a `2.2e-308` en `y` y un punto a 59px en `x`. Los dos modelos
+    ajustan a nivel de redondeo (residuales `0` y `~3e-13`), pero con un piso de
+    unos pocos ulps de la extensión (8 ulps de 168px son `2.3e-13`) la misma
+    nube rotada `1.19e-7` rad pasa de ninguna decisión a `RECTA` con confianza
+    `1.0`: el error acumulado del centrado, del SVD y del ajuste algebraico
+    crece con la escala del conjunto, no con un ulp.
+
+    Fijado aquí: lo que se juzga es la magnitud del residual, no su diferencia;
+    si el peor residual cabe en el ruido del cálculo a esa escala, la decisión
+    es la misma con cualquier rotación.
+    """
+    base = np.tile(np.array([156.5817011254626, 156.5817011254626]), (20, 1))
+    base[5, 1] = 2.2250738585072014e-308
+    base[16, 0] = 215.41678456450313
+
+    angulo = 1.192092896e-07
+    coseno, seno = math.cos(angulo), math.sin(angulo)
+    rotado = base @ np.array([[coseno, -seno], [seno, coseno]]).T
+    rotado = rotado + np.array([-545.9880612481801, 8.53])
+
+    for etiqueta, puntos in (("base", base), ("rotado", rotado)):
         evidencia = clasificar_geometria(puntos)
         assert evidencia.geometria is None, etiqueta
         assert evidencia.confianza == pytest.approx(0.0, abs=1e-12), etiqueta
