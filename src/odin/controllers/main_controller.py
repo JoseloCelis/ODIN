@@ -507,7 +507,7 @@ class OdinController:
     def _trasladar_trazo_a_imagen_completa(
         self, medicion: MedicionTrazo
     ) -> MedicionTrazo:
-        """Devuelve el trazo medido en el marco de la imagen completa (S4).
+        """Devuelve el trazo medido en el marco de la imagen completa (S14).
 
         `medir_trazo` trabaja en el marco del recorte: `puntos_borde`, `Gx`,
         `Gy` y `DetectedEdges` salen de `current_image`, que es la matriz

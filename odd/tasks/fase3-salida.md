@@ -50,6 +50,14 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
   redondeo sin inventar resolución.
 - **S12** — `models/` no importa `gi`, `Gtk`, `Gdk`, `Adw` ni `cairo`; el I/O de
   archivo vive fuera de `models/`.
+- **S14** — «tanto para la medicion de circulos y trazos, si se realiza el recorte
+  la medicion debe de ir al origen de la imagen completa. no al marco del recorte».
+  Toda medición guardada y exportada —círculo y las dos rutas de recta— se expresa en
+  el marco de la **imagen completa**: `centro`, orillas y puntos se trasladan juntos
+  con el desplazamiento del recorte, y ese desplazamiento se define una sola vez
+  (`_desplazamiento_recorte`). La orientación (`theta`) es invariante al traslado; el
+  `rho` depende del origen y por eso cambia cuando hay recorte. Sin recorte el
+  desplazamiento es cero y la medición no se copia.
 
 ## Tasks
 
@@ -82,6 +90,13 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
 
 ## Log
 
+- **L19** (requisito, 2026-12-02) — El usuario fija el marco como requisito explícito:
+  «tanto para la medicion de circulos y trazos, si se realiza el recorte la medicion debe
+  de ir al origen de la imagen completa. no al marco del recorte». Pasa a **S14**. El
+  comportamiento ya lo cumplía (círculo en `main_controller.py:477`, ambas rutas de recta
+  en `:615` y `:673`); lo que faltaba era el `S#`: el docstring de
+  `_trasladar_trazo_a_imagen_completa` citaba `(S4)`, que habla de radio ajustado, y ahora
+  cita `S14`.
 - **L18** (entrega, 2026-12-02) — PR **#126** abierto contra `main` con T4-T5, CI en
   verde (`check`, `security`, `test`). El registro de #127 queda como **T7**: al volver a
   «Imagen Completa», `recortar_imagen` retorna sin redefinir `xRecorte`/`yRecorte` y el
