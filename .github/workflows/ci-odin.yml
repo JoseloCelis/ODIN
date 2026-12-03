@@ -38,9 +38,9 @@ jobs:
     - name: Validar Estilo de Código (Flake8)
       run: |
         # Errores críticos de sintaxis y nombres indefinidos
-        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=.git,__pycache__,src/data,.kiro
+        flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=.git,__pycache__,data,.kiro
         # Advertencias generales de formato
-        flake8 . --count --max-line-length=127 --statistics --exit-zero --exclude=.git,__pycache__,src/data,.kiro
+        flake8 . --count --max-line-length=127 --statistics --exit-zero --exclude=.git,__pycache__,data,.kiro
 
     - name: Ejecutar Suite de Pruebas (PyTest + GTK4 en Xvfb)
       run: |

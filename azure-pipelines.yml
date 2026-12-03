@@ -35,8 +35,8 @@ jobs:
 
   steps:
   - script: |
-      flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=.git,__pycache__,src/data,.kiro
-      flake8 . --count --max-line-length=127 --statistics --exit-zero --exclude=.git,__pycache__,src/data,.kiro
+      flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=.git,__pycache__,data,.kiro
+      flake8 . --count --max-line-length=127 --statistics --exit-zero --exclude=.git,__pycache__,data,.kiro
     displayName: 'Validar Estilo de Código (Flake8)'
 
   - script: |

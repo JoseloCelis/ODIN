@@ -36,9 +36,7 @@ pip-delete-this-directory.txt
 .idea/
 *.swp
 
-# Dataset de imágenes de micrometría (3.0 GB, no se versiona)
-odin/data/
-src/data/
+# Dataset de imágenes de micrometrología (3.0 GB, no se versiona)
 data/
 
 ### Artefactos de herramientas locales

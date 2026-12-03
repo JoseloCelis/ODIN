@@ -78,7 +78,7 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
 (eso es #58). Sin medición el ítem del menú está insensible y no se abre ningún diálogo.
 
 - **S13** — Patrón para el círculo: en
-  `src/data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
+  `data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
   lleva el **radio nominal** (`img-r30`…`img-r254`, con padding inconsistente).
   **Las 9 listas son anillos completos, no recortes de arco** (#120, 2026-12-03):
   cobertura angular **1,0** (72/72 bins, hueco **0,000°**) y `validar_anillo` →
@@ -305,7 +305,7 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
   y su espejo, 8 de exports). El SHA queda en el PR y en `git log --grep`, no en
   esta tabla: escribir el SHA del propio commit dentro del mismo commit lo deja
   obsoleto en cuanto se enmienda. La rebanada siguiente lleva T2.
-- **L9** (evidencia) — `src/data/images/Circulos Servicio Micrometrologia/`
+- **L9** (evidencia) — `data/images/Circulos Servicio Micrometrologia/`
   **no contiene ningún Excel**: 9 listas `*ListaBordesGabor*.txt` (ASCII de 2
   columnas separadas por tabulador, CRLF, sin cabecera), 10 fotos `.bmp` de
   4608x3288 y la subcarpeta `Nueva carpeta/Imagenes_círculo_DICLECI` con series

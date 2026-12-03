@@ -8,7 +8,7 @@ Dos niveles:
    del círculo real, pipeline ①→⑨ completo. Se activa con
    `ODIN_TEST_LENTO=1` porque el pipeline en Python puro tarda ~20 s.
 
-Ambos se saltan si el dataset (`odin/data/`, gitignorado) no está presente.
+Ambos se saltan si el dataset (`data/`, gitignorado) no está presente.
 """
 
 import os
@@ -20,7 +20,7 @@ import pytest
 from src.odin.Ajustes.models.circulo_simple import Circulo_simple as CS
 
 RAIZ = Path(__file__).resolve().parents[3]
-BASE_DATOS = RAIZ / "src" / "data" / "images" / "Circulos Servicio Micrometrologia"
+BASE_DATOS = RAIZ / "data" / "images" / "Circulos Servicio Micrometrologia"
 
 # Valores medidos con el ajuste actual (deterministas, mismo archivo).
 # r100: la lista de bordes reales de `img100.bmp`; r050: círculo chico.
