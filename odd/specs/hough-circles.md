@@ -90,7 +90,7 @@ Rechazos en `:52-59`, guarda de entrada vacía en `:66-68` y retorno `:104-108`;
 
 ### R5 — Reporte de ambigüedad
 
-**Estado:** IMPLEMENTADO · **Evidencia:** `src/odin/Procesamiento/models/hough_circles.py:27,31,181-183,252-255`
+**Estado:** IMPLEMENTADO · **Evidencia:** `src/odin/Procesamiento/models/hough_circles.py:31,35,187,257,259`
 
 > ### Requirement 5: Reporte de ambigüedad
 >
@@ -110,7 +110,21 @@ Rechazos en `:52-59`, guarda de entrada vacía en `:66-68` y retorno `:104-108`;
 >    `r=35 + r=45` concéntricos → relación 0.951 (ambigua); `r=30 + r=60` →
 >    0.366 (no reportada). Resolverlo exige top-k de radios, fuera de alcance.
 
-`UMBRAL_AMBIGUEDAD = 0.8` y `SEPARACION_AMBIGUEDAD_PX = 6.0` (`:27,31`); ambigüedad en `:181-183` y `:252-255`; el aviso llega a la interfaz en `main_controller.py:289-295,305-310`; tests `:213,221`.
+`UMBRAL_AMBIGUEDAD = 0.5` y `SEPARACION_AMBIGUEDAD_PX = 6.0`. El umbral se bajó
+de 0.8 con medición (S14 de `odd/tasks/fase3-salida.md`): sobre
+`Imagenes_círculo_DICLECI/` los cinco anillos reales dan **0,159–0,207** y el
+arco `1.575_9` da **0,727**, así que 0.5 queda entre los dos regímenes con 2,4x
+de margen sobre el real más alto y 1,45x por debajo del arco. Ambigüedad en
+`:187` y `:257-259`.
+
+ODIN implementa el AC2 en su forma **más fuerte**: no mide el círculo, así que
+nunca presenta el diámetro como certero. El mensaje de fallo sí muestra la
+ambigüedad medida («ambigüedad 0,73, máximo 0,50») y ofrece el escape del R6,
+declarar el diámetro a mano. Antes el aviso decía «· revisar: hay otro candidato
+parecido» y medía igual; en `1.575_9` no llegó a mostrarse (0,727 < 0,8) y se
+reportó un radio de 151,5 px sobre un arco cuyo perfil radial de gradiente es
+plano (−0,9 % sobre la mediana frente a +38 %/+41 % de los anillos reales). Al
+rechazar antes de mostrar, esa rama del subtítulo quedó sin uso y se retiró.
 
 ### R6 — Campo de diámetro en la interfaz
 

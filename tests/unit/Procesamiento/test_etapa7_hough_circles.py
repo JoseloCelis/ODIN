@@ -401,14 +401,17 @@ def test_un_diametro_cero_o_negativo_vuelve_a_automatico():
 
 
 @_requiere_controlador
-def test_el_estado_avisa_cuando_la_deteccion_es_ambigua():
-    ambiguo = EstadoDiametro()
-    ambiguo.registrar_detectado(855.7, ambiguo=True)
-    seguro = EstadoDiametro()
-    seguro.registrar_detectado(855.7, ambiguo=False)
+def test_el_estado_detectado_no_lleva_aviso_de_ambiguedad():
+    """S14: la ambigüedad ya no llega a la UI porque no se mide.
 
-    assert "revisar" in ambiguo.texto_estado()
-    assert "revisar" not in seguro.texto_estado()
+    Antes el subtítulo agregaba «· revisar: hay otro candidato parecido» y el
+    diámetro se medía igual. Ahora el controlador rechaza antes de mostrar nada,
+    así que el estado detectado es el valor solo.
+    """
+    estado = EstadoDiametro()
+    estado.registrar_detectado(855.7)
+
+    assert estado.texto_estado() == "Detectado: 855.7 px"
 
 
 @_requiere_controlador

@@ -65,12 +65,15 @@ class EstadoDiametro:
     def __init__(self) -> None:
         self.detectado = None
         self.usuario = None
-        self.ambiguo = False
 
-    def registrar_detectado(self, diametro: float, ambiguo: bool = False) -> None:
-        """Guarda lo que estimó el barrido. No cuenta como decisión del usuario."""
+    def registrar_detectado(self, diametro: float) -> None:
+        """Guarda lo que estimó el barrido. No cuenta como decisión del usuario.
+
+        Ya no transporta ambigüedad (S14 de fase3-salida): con dos candidatos de
+        radio casi iguales el controlador no mide, así que no queda un valor
+        detectado que marcar como dudoso.
+        """
         self.detectado = float(diametro)
-        self.ambiguo = bool(ambiguo)
 
     def declarar_usuario(self, diametro: float | None) -> float | None:
         """Marca un valor escrito a mano. `None` o <= 0 vuelve a automático."""
@@ -100,8 +103,7 @@ class EstadoDiametro:
             return f"Manual: {self.usuario:.1f} px (se omite la estimación)"
         if self.detectado is None:
             return "Se estima al procesar"
-        aviso = " · revisar: hay otro candidato parecido" if self.ambiguo else ""
-        return f"Detectado: {self.detectado:.1f} px{aviso}"
+        return f"Detectado: {self.detectado:.1f} px"
 
 
 def resolver_radio(diametro_usuario: float | None, bordes: np.ndarray, r0: float, aprox_hough: Any) -> tuple[float, int, float, str]:
@@ -424,12 +426,24 @@ class OdinController:
             )
             return False
 
-        if origen == "automatico":
-            GLib.idle_add(
-                self._mostrar_diametro_detectado,
-                2 * radio,
-                ambiguedad >= self.aproxHough.UMBRAL_AMBIGUEDAD,
+        if origen == "automatico" and (ambiguedad >= self.aproxHough.UMBRAL_AMBIGUEDAD):
+            # S14: con dos candidatos de radio casi iguales no hay un radio
+            # dominante. Antes se avisaba en la UI y se medía igual, y eso
+            # produjo un radio espurio de 151,5 px sobre un arco cuyo perfil
+            # radial es plano (medido en `1.575_9`). Mejor no medir que medir
+            # mal: el diámetro declarado por el operador sigue disponible y no
+            # pasa por esta estimación.
+            self._reportar_fallo(
+                plan,
+                "No se puede medir el círculo: hay dos radios candidatos casi "
+                f"iguales (ambigüedad {ambiguedad:.2f}, máximo "
+                f"{self.aproxHough.UMBRAL_AMBIGUEDAD:.2f}), así que no hay un "
+                "radio dominante. Declare el diámetro a mano si lo conoce.",
             )
+            return False
+
+        if origen == "automatico":
+            GLib.idle_add(self._mostrar_diametro_detectado, 2 * radio)
 
         xRecortada, yRecortada, _n, accumulador = (
             self.aproxHough.hough_circles_vectorizado(DetectedEdges, radio, 0.8)
@@ -694,9 +708,9 @@ class OdinController:
 
         return True
 
-    def _mostrar_diametro_detectado(self, diametro: float, ambiguo: bool) -> bool:
+    def _mostrar_diametro_detectado(self, diametro: float) -> bool:
         """Corre en el hilo principal, vía GLib.idle_add."""
-        self.estado_diametro.registrar_detectado(diametro, ambiguo)
+        self.estado_diametro.registrar_detectado(diametro)
         if not self.estado_diametro.es_manual:
             self._escribir_campo_diametro(
                 self.estado_diametro.valor_visible()

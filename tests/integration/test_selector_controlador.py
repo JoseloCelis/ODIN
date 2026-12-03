@@ -522,6 +522,54 @@ def test_criterio_3_el_fallo_de_circulo_se_reporta_sin_excepcion(monkeypatch):
     assert ventana.btn_procesar.sensitive is True
 
 
+def test_s14_sin_radio_dominante_no_se_mide(monkeypatch):
+    """S14: dos candidatos de radio casi iguales no se miden.
+
+    Medido sobre `Imagenes_círculo_DICLECI/`: los anillos reales dan ambigüedad
+    **0,159-0,207** y el arco `1.575_9` da **0,727** midiendo un radio espurio de
+    151,5 px. El perfil radial de esa toma es plano (−0,9 % sobre la mediana)
+    mientras los anillos reales dan +38 %/+41 %: no hay círculo que medir.
+    Antes la app avisaba y medía igual.
+    """
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(0)  # Círculo
+    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = 0.5
+    modulos["aproxHough"].estimar_radio_dominante = Mock(
+        return_value=(151.5, 55, 0.727)
+    )
+
+    controlador._tarea_pesada_computacional()
+
+    assert ventana.exitos == 0
+    assert len(ventana.alertas) == 1
+    _titulo, mensaje, es_error = ventana.alertas[0]
+    assert es_error is True
+    assert "radio dominante" in mensaje
+    modulos["LSC"].Circulo_simple.assert_not_called()
+    assert controlador.ultima_medicion is None
+    assert ventana.btn_procesar.sensitive is True
+
+
+def test_s14_el_radio_declarado_por_el_operador_no_se_rechaza(monkeypatch):
+    """La ambigüedad no aplica a un diámetro declarado: ahí no se estima nada."""
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(0)  # Círculo
+    modulos["aproxHough"].UMBRAL_AMBIGUEDAD = 0.5
+    controlador.estado_diametro.declarar_usuario(20.0)
+
+    controlador._tarea_pesada_computacional()
+
+    modulos["aproxHough"].estimar_radio_dominante.assert_not_called()
+    modulos["LSC"].Circulo_simple.assert_called_once()
+    assert ventana.exitos == 1
+
+
 def test_criterio_4_circulo_ejecuta_las_etapas_7_8_9(monkeypatch):
     ventana = _FakeVentana()
     controlador, modulos, _bordes = _controlador(ventana)

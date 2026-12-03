@@ -389,9 +389,9 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.row_diametro.get_adjustment().set_value(valor)
         self._actualizando_diametro = False
 
-    def _mostrar_diametro_detectado(self, diametro: float, ambiguo: bool) -> bool:
+    def _mostrar_diametro_detectado(self, diametro: float) -> bool:
         """Corre en el hilo principal, vía GLib.idle_add."""
-        self.estado_diametro.registrar_detectado(diametro, ambiguo)
+        self.estado_diametro.registrar_detectado(diametro)
         if not self.estado_diametro.es_manual:
             self._escribir_campo_diametro(
                 self.estado_diametro.valor_visible()
