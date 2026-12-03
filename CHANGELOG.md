@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.1](https://github.com/JoseloCelis/ODIN/compare/v0.10.0...v0.10.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **Procesamiento:** medir el ruido por la magnitud del residual ([7a138b6](https://github.com/JoseloCelis/ODIN/commit/7a138b6c32734e92f80c7bd3a6295b0f20dd5518))
+* **Procesamiento:** medir el ruido por la magnitud del residual, no por su diferencia ([1debb1f](https://github.com/JoseloCelis/ODIN/commit/1debb1f1ae29221e15e2229cce763a9655408222))
+
 ## [0.10.0](https://github.com/JoseloCelis/ODIN/compare/v0.9.1...v0.10.0) (2026-12-03)
 
 
