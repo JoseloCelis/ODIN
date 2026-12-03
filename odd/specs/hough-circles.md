@@ -117,11 +117,14 @@ arco `1.575_9` da **0,727**, así que 0.5 queda entre los dos regímenes con 2,4
 de margen sobre el real más alto y 1,45x por debajo del arco. Ambigüedad en
 `:187` y `:257-259`.
 
-ODIN implementa el AC2 en su forma **más fuerte**: no mide el círculo, así que
-nunca presenta el diámetro como certero. El mensaje de fallo sí muestra la
-ambigüedad medida («ambigüedad 0,73, máximo 0,50») y ofrece el escape del R6,
-declarar el diámetro a mano. Antes el aviso decía «· revisar: hay otro candidato
-parecido» y medía igual; en `1.575_9` no llegó a mostrarse (0,727 < 0,8) y se
+ODIN implementa el AC2 en su forma **más fuerte**: cuando la detección es
+ambigua **no mide ese círculo**, así que nunca presenta el diámetro como
+certero. El resto de los caminos sigue midiendo igual: la compuerta sólo mira
+`origen == "automatico"` y `ambiguedad >= UMBRAL_AMBIGUEDAD`. El mensaje de fallo
+sí muestra la ambigüedad medida («ambigüedad 0,73, máximo 0,50») y ofrece el
+escape del R6, declarar el diámetro a mano. Antes el aviso decía «· revisar: hay
+otro candidato parecido» y medía igual; en `1.575_9` no llegó a mostrarse
+(0,727 < 0,8) y se
 reportó un radio de 151,5 px sobre un arco cuyo perfil radial de gradiente es
 plano (−0,9 % sobre la mediana frente a +38 %/+41 % de los anillos reales). Al
 rechazar antes de mostrar, esa rama del subtítulo quedó sin uso y se retiró.

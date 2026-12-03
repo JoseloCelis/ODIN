@@ -169,7 +169,7 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
   etiqueta correcta es `derivgauss` (el código no implementa un Gabor: `DerivGauss`
   construye una derivada gaussiana sin portadora sinusoidal). El falso positivo
   se localizó primero en `validar_anillo` y se descartó **con medición**, no por
-  opinión: ver S14. Los 66 BMP no se versionan (`.gitignore:42` ignora `data/`) y
+  opinión: ver S15. Los 66 BMP no se versionan (`.gitignore:42` ignora `data/`) y
   **no se borra ninguna imagen**. Deuda abierta como **T8**.
 
 - **L21** (corrección + evidencia, 2026-12-03) — El usuario corrige la premisa de
