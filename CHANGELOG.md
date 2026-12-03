@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.10.0](https://github.com/JoseloCelis/ODIN/compare/v0.9.1...v0.10.0) (2026-12-03)
+
+
+### Features
+
+* **UI:** agregar la exportación de mediciones al menú ([383a9ae](https://github.com/JoseloCelis/ODIN/commit/383a9aeb1f2bd54e41fd8647779852995ef39a20))
+* **UI:** exportar la medición mostrada a CSV y XLSX ([b6285c6](https://github.com/JoseloCelis/ODIN/commit/b6285c6cdd61ac93e8ba86b6a19c126fbdfc79ea))
+
+
+### Bug Fixes
+
+* **controlador:** medir las rectas en el marco de la imagen completa ([c7be2d9](https://github.com/JoseloCelis/ODIN/commit/c7be2d91d0d961e1cba4a4ba1c0e8bb0182e114f))
+
 ## [0.9.1](https://github.com/JoseloCelis/ODIN/compare/v0.9.0...v0.9.1) (2026-12-02)
 
 
