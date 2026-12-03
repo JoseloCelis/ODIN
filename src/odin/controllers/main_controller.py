@@ -26,6 +26,7 @@ from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas
 from ..Procesamiento import seleccionar_trazo_por_intensidad
 from ..Ajustes import medir_trazo
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
+from ..utils.recorte import Recorte
 from ..utils.salida_mediciones import (
     Procedencia,
     escribir_circulos_csv,
@@ -167,6 +168,8 @@ class OdinController:
         # Última medición realizada (T4-T5): para el export desde la UI.
         self.ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
         self.ultima_procedencia: Procedencia | None = None
+        # Recorte de la última corrida: la matriz procesada y su marco (#137).
+        self.recorte_actual: Recorte | None = None
 
         # Timing para WINDOW_INIT
         self._t0_window = None
@@ -240,12 +243,16 @@ class OdinController:
                 "Procesando", "Iniciando el cálculo de bordes...", es_error=False
             )
 
-            self.current_image = self.handle.recortar_imagen(self.main_window)
-            if self.current_image is None:
+            recorte = self.handle.recortar_imagen(self.main_window)
+            if recorte is None:
                 self.main_window.mostrar_alerta(
                     "Error", "No se pudo obtener la imagen para procesar.", es_error=True
                 )
                 return
+            # El marco viaja con la matriz: la corrida los guarda juntos, así el
+            # desplazamiento no puede quedar descolgado de la imagen medida.
+            self.recorte_actual = recorte
+            self.current_image = recorte.matriz
 
             hilo_matematico = threading.Thread(
                 target=self._tarea_pesada_computacional
@@ -491,20 +498,17 @@ class OdinController:
     def _desplazamiento_recorte(self) -> np.ndarray:
         """Desplazamiento del marco del recorte al de la imagen completa.
 
-        `recortar_imagen` fija `xRecorte`/`yRecorte` en todo camino: con
-        recorte quedan en el origen del recorte y, al devolver la imagen
-        completa, vuelven a cero. El `getattr` cubre el caso de una ventana que
-        todavía no pasó por el recorte, donde el desplazamiento también es cero.
+        `recortar_imagen` devuelve la matriz junto con su `origen`, y la corrida
+        los guarda juntos en `recorte_actual` (#137): con recorte el origen es
+        la esquina del recorte y, con la imagen completa, es cero. Sin corrida
+        previa todavía no hay marco, así que el desplazamiento es cero.
+
         Es la única definición del marco y la comparten las ramas de círculo y
         de recta.
         """
-        return np.array(
-            [
-                float(getattr(self.main_window, "xRecorte", 0)),
-                float(getattr(self.main_window, "yRecorte", 0)),
-            ],
-            dtype=float,
-        )
+        if self.recorte_actual is None:
+            return np.array([0.0, 0.0], dtype=float)
+        return self.recorte_actual.desplazamiento
 
     def _trasladar_trazo_a_imagen_completa(
         self, medicion: MedicionTrazo

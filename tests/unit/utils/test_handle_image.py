@@ -119,7 +119,7 @@ def test_recorte_registra_las_dimensiones_aplicadas(imagen_gris, caplog) -> None
         recorte = handleImage.recortar_imagen(_ventana(imagen_gris, 1, contenedor))
 
     assert recorte is not None
-    assert recorte.shape == (100, 100), "el recorte no coincidió con el rectángulo"
+    assert recorte.matriz.shape == (100, 100), "el recorte no coincidió con el rectángulo"
     assert "100x100" in caplog.text, (
         f"el registro no informa las dimensiones procesadas: {caplog.text!r}"
     )
@@ -135,8 +135,9 @@ def test_recorte_sin_arrastre_devuelve_imagen_completa(imagen_gris) -> None:
     recorte = handleImage.recortar_imagen(_ventana(imagen_gris, 1, contenedor))
 
     assert recorte is not None
-    assert recorte.shape == imagen_gris.shape
-    assert np.array_equal(recorte, imagen_gris)
+    assert recorte.matriz.shape == imagen_gris.shape
+    assert recorte.origen == (0, 0), "sin arrastre el marco no es el origen"
+    assert np.array_equal(recorte.matriz, imagen_gris)
 
 
 # --- R5: la imagen completa siempre deja el marco en cero -----------------
@@ -149,21 +150,43 @@ def test_volver_a_imagen_completa_anula_el_marco_del_recorte(imagen_gris) -> Non
     recorte: los retornos de imagen completa los dejaban con el valor del
     recorte anterior, y `_desplazamiento_recorte` descontaba entonces un offset
     que ya no existía, guardando la medición desplazada (#127, T7).
+
+    Desde #137 el marco viaja en el valor devuelto: no hay estado que olvidar.
     """
     contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
     ventana = _ventana(imagen_gris, 1, contenedor)
 
     recorte = handleImage.recortar_imagen(ventana)
-    assert recorte.shape == (100, 100), "el recorte no tomó el rectángulo"
-    assert (ventana.xRecorte, ventana.yRecorte) == (10, 20)
+    assert recorte.matriz.shape == (100, 100), "el recorte no tomó el rectángulo"
+    assert recorte.origen == (10, 20)
 
     # El operador vuelve a «Imagen Completa» sobre la misma ventana.
     ventana.combo_recorte = _ComboRecorte(0)
     completa = handleImage.recortar_imagen(ventana)
 
-    assert completa.shape == imagen_gris.shape
-    assert (ventana.xRecorte, ventana.yRecorte) == (0, 0), (
+    assert completa.matriz.shape == imagen_gris.shape
+    assert completa.origen == (0, 0), (
         "el marco del recorte sobrevive al volver a la imagen completa"
+    )
+
+
+def test_recortar_imagen_no_escribe_el_marco_en_la_ventana(imagen_gris) -> None:
+    """El marco es un dato del pipeline, no estado del widget (#137).
+
+    `handleImage` es el puente OpenCV ↔ GdkPixbuf: si escribe `xRecorte` en la
+    ventana, la vista se vuelve depósito del dato y el controlador lo relee con
+    `getattr`, donde «marco ausente» y «marco cero» son indistinguibles.
+    """
+    contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
+    ventana = _ventana(imagen_gris, 1, contenedor)
+
+    handleImage.recortar_imagen(ventana)
+
+    assert not hasattr(ventana, "xRecorte"), (
+        "recortar_imagen escribió el marco en la ventana"
+    )
+    assert not hasattr(ventana, "yRecorte"), (
+        "recortar_imagen escribió el marco en la ventana"
     )
 
 
@@ -178,8 +201,8 @@ def test_un_recuadro_descartado_tambien_anula_el_marco(imagen_gris) -> None:
 
     recorte = handleImage.recortar_imagen(ventana)
 
-    assert recorte.shape == imagen_gris.shape
-    assert (ventana.xRecorte, ventana.yRecorte) == (0, 0), (
+    assert recorte.matriz.shape == imagen_gris.shape
+    assert recorte.origen == (0, 0), (
         "un recuadro descartado deja el marco del recuadro en la imagen completa"
     )
 

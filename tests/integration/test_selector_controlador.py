@@ -26,6 +26,7 @@ from src.odin.Ajustes import MedicionCirculo, MedicionTrazo
 from src.odin.Ajustes.models import cobertura_angular
 from src.odin.Procesamiento import EvidenciaGeometria, Geometria
 from src.odin.controllers import main_controller
+from src.odin.utils import Recorte, handle as puente_imagen
 from src.odin.utils.salida_mediciones import Procedencia
 
 
@@ -118,8 +119,6 @@ class _FakeVentana:
 
     def __init__(self) -> None:
         self.sigma = 3
-        self.xRecorte = 0
-        self.yRecorte = 0
         self.vistas_procesadas = {
             nombre: _FakePicture()
             for nombre in (
@@ -152,6 +151,32 @@ class _FakeVentana:
     def _actualizar_export_sensible(self) -> None:
         """Sustituto de la vista: registra la actualización (T4)."""
         self.sensibilidad_export += 1
+
+
+class _FakeComboRecorte:
+    """Combo «Tipo de área» mínimo: sólo expone el índice seleccionado."""
+
+    def __init__(self, seleccion: int) -> None:
+        self.seleccion = seleccion
+
+    def get_selected(self) -> int:
+        return self.seleccion
+
+
+class _FakeContenedorImagen:
+    """Contenedor de imagen a escala 1:1: el arrastre son píxeles de matriz."""
+
+    def __init__(
+        self, ancho: int, alto: int, x1: int, y1: int, x2: int, y2: int
+    ) -> None:
+        self.x1, self.y1, self.x2, self.y2 = x1, y1, x2, y2
+        self._ancho, self._alto = ancho, alto
+
+    def get_width(self) -> int:
+        return self._ancho
+
+    def get_height(self) -> int:
+        return self._alto
 
 
 def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
@@ -236,6 +261,23 @@ def _instalar_idle_sincrono(monkeypatch: pytest.MonkeyPatch) -> None:
         main_controller,
         "GLib",
         SimpleNamespace(idle_add=_idle, Error=main_controller.GLib.Error),
+    )
+
+
+def _instalar_hilo_sincrono(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`threading.Thread` ejecuta el objetivo en el acto: sin hilos reales."""
+
+    class _HiloSincrono:
+        def __init__(self, target, *args, **kwargs) -> None:
+            self._target = target
+
+        def start(self) -> None:
+            self._target()
+
+    monkeypatch.setattr(
+        main_controller,
+        "threading",
+        SimpleNamespace(Thread=_HiloSincrono),
     )
 
 
@@ -534,9 +576,11 @@ def test_t3_trazo_delgado_usa_fallback_linea_unica(monkeypatch):
 def test_t5_circulo_guarda_medicion_en_el_marco_de_la_imagen(monkeypatch):
     """Centro, puntos y cobertura comparten marco y procedencia (S4, S9)."""
     ventana = _FakeVentana()
-    ventana.xRecorte = 50
-    ventana.yRecorte = 30
     controlador, modulos, _bordes = _controlador(ventana)
+    # El marco de la corrida lo guarda el controlador, no la ventana (#137).
+    controlador.recorte_actual = Recorte(
+        matriz=np.zeros((1, 1), dtype=np.uint8), origen=(50, 30)
+    )
     _instalar_idle_sincrono(monkeypatch)
 
     controlador.establecer_geometria(0)  # Círculo
@@ -604,15 +648,17 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
 
     `puntos_borde`, `Gx`, `Gy` y `DetectedEdges` salen de `current_image`, que
     es la matriz recortada, y `medir_trazo` mide en ese marco: como la rama del
-    círculo, centro y puntos se trasladan juntos con `xRecorte`/`yRecorte`
-    antes de guardar, para que ambas geometrías exporten las coordenadas del
-    operador (S4). El subtítulo del resultado dice el mismo marco que el
-    archivo.
+    círculo, centro y puntos se trasladan juntos con el desplazamiento de
+    `recorte_actual` antes de guardar, para que ambas geometrías exporten las
+    coordenadas del operador (S4). El subtítulo del resultado dice el mismo
+    marco que el archivo.
     """
     ventana = _FakeVentana()
-    ventana.xRecorte = 50
-    ventana.yRecorte = 30
     controlador, _modulos, _bordes = _controlador(ventana)
+    # El marco de la corrida lo guarda el controlador, no la ventana (#137).
+    controlador.recorte_actual = Recorte(
+        matriz=np.zeros((1, 1), dtype=np.uint8), origen=(50, 30)
+    )
     _instalar_idle_sincrono(monkeypatch)
 
     # Primero la rama del círculo: su medición guarda el marco de referencia.
@@ -639,7 +685,7 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
 
     medicion = controlador.ultima_medicion
     assert isinstance(medicion, MedicionTrazo)
-    desplazamiento = np.array([ventana.xRecorte, ventana.yRecorte], dtype=float)
+    desplazamiento = controlador.recorte_actual.desplazamiento
 
     # Centro, orillas y puntos, juntos, en el marco de la imagen completa.
     np.testing.assert_allclose(
@@ -682,20 +728,118 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
     assert "461.730" not in texto  # la coordenada del recorte no se exporta
 
 
-def test_sin_atributos_de_recorte_ambas_ramas_midieron_con_desplazamiento_cero(
+def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
+    """S5: el `recortar_imagen` real devuelve el marco 50/30 a las dos ramas.
+
+    El marco no lo lleva la vista: el puente calcula la submatriz del arrastre
+    y la devuelve en el `Recorte` que el controlador guarda en
+    `recorte_actual` (#137). Con el recorte activo, círculo y recta miden en
+    el marco de la imagen completa; vuelta a la imagen completa, ambas miden
+    sin desplazamiento.
+    """
+    ventana = _FakeVentana()
+    # Imagen de 100x60 en un widget a escala 1:1: el arrastre (50,30)-(90,55)
+    # son píxeles exactos de la matriz cargada.
+    ventana.image_loaded = np.tile(np.arange(100, dtype=np.uint8), (60, 1))
+    ventana.combo_recorte = _FakeComboRecorte(seleccion=1)  # «Recorte»
+    ventana.image_container = _FakeContenedorImagen(
+        ancho=100, alto=60, x1=50, y1=30, x2=90, y2=55
+    )
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    _instalar_hilo_sincrono(monkeypatch)
+    # El puente real, no el doble: `recortar_imagen` es la que calcula el marco.
+    monkeypatch.setattr(
+        controlador.handle,
+        "recortar_imagen",
+        puente_imagen.recortar_imagen,
+        raising=False,
+    )
+
+    # --- Con recorte: ambas ramas miden en el marco de la imagen completa.
+    controlador.establecer_geometria(0)  # Círculo
+    controlador.on_process_clicked(None)
+
+    recorte = controlador.recorte_actual
+    assert recorte is not None
+    assert recorte.origen == (50, 30)
+    np.testing.assert_array_equal(
+        controlador.current_image, ventana.image_loaded[30:55, 50:90]
+    )
+    medicion_circulo = controlador.ultima_medicion
+    assert isinstance(medicion_circulo, MedicionCirculo)
+    # Centro del ajuste (1, 2) en el recorte, trasladado por el controlador.
+    np.testing.assert_allclose(medicion_circulo.centro, [51.0, 32.0])
+
+    controlador.establecer_geometria(1)  # Recta
+    en_recorte = MedicionTrazo(
+        linea_a=np.array([12.0, 5.0, 1.0, 0.0]),
+        linea_b=np.array([28.0, 5.0, 1.0, 0.0]),
+        ancho=3.0,
+        centro=np.array([20.0, 12.5, 1.0, 0.0]),
+        puntos_a=np.array([[12.0, 8.0]]),
+        puntos_b=np.array([[28.0, 8.0]]),
+    )
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    controlador.on_process_clicked(None)
+
+    medicion_trazo = controlador.ultima_medicion
+    assert isinstance(medicion_trazo, MedicionTrazo)
+    np.testing.assert_allclose(
+        medicion_trazo.centro[:2], en_recorte.centro[:2] + [50.0, 30.0]
+    )
+    np.testing.assert_allclose(
+        medicion_trazo.linea_a[:2], en_recorte.linea_a[:2] + [50.0, 30.0]
+    )
+    np.testing.assert_allclose(
+        medicion_trazo.puntos_a, en_recorte.puntos_a + [50.0, 30.0]
+    )
+    np.testing.assert_allclose(
+        medicion_trazo.puntos_b, en_recorte.puntos_b + [50.0, 30.0]
+    )
+
+    # --- De vuelta a imagen completa: mismo camino, origen (0, 0), sin salto.
+    ventana.combo_recorte.seleccion = 0
+    controlador.establecer_geometria(0)  # Círculo
+    controlador.on_process_clicked(None)
+
+    recorte_completo = controlador.recorte_actual
+    assert recorte_completo is not None
+    assert recorte_completo.origen == (0, 0)
+    np.testing.assert_array_equal(controlador.current_image, ventana.image_loaded)
+    medicion_circulo_completa = controlador.ultima_medicion
+    assert isinstance(medicion_circulo_completa, MedicionCirculo)
+    np.testing.assert_allclose(medicion_circulo_completa.centro, [1.0, 2.0])
+
+    controlador.establecer_geometria(1)  # Recta
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    controlador.on_process_clicked(None)
+
+    medicion_trazo_completa = controlador.ultima_medicion
+    assert isinstance(medicion_trazo_completa, MedicionTrazo)
+    np.testing.assert_allclose(medicion_trazo_completa.centro, en_recorte.centro)
+    np.testing.assert_allclose(
+        medicion_trazo_completa.puntos_a, en_recorte.puntos_a
+    )
+
+    # La vista no lleva el marco: sólo el controlador, en `recorte_actual`.
+    assert not hasattr(ventana, "xRecorte")
+    assert not hasattr(ventana, "yRecorte")
+    assert ventana.exitos == 4
+
+
+def test_sin_corrida_previa_ambas_ramas_midieron_con_desplazamiento_cero(
     monkeypatch,
 ):
-    """Ventana sin atributos de recorte: el desplazamiento leído es cero.
+    """Sin corrida previa no hay marco: el desplazamiento leído es cero.
 
-    La ventana todavía no pasó por `recortar_imagen` (que fija el marco en
-    todos sus caminos), así que el `getattr` del controlador es el que evita
-    reventar el hilo de fondo. Las dos ramas leen el mismo desplazamiento: la
+    La ventana no pasó por `recortar_imagen`, así que el controlador no tiene
+    `recorte_actual`. Ahora eso significa «todavía no hubo recorte» y no «el
+    atributo no existía» (#137). Las dos ramas leen el mismo desplazamiento: la
     medición se guarda en el marco de la imagen completa —que en este modo
     coincide con el de trabajo—.
     """
     ventana = _FakeVentana()
-    del ventana.xRecorte
-    del ventana.yRecorte
     controlador, _modulos, _bordes = _controlador(ventana)
     _instalar_idle_sincrono(monkeypatch)
 
