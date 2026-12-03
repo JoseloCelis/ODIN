@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.10.5](https://github.com/JoseloCelis/ODIN/compare/v0.10.4...v0.10.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* **circulo:** no medir cuando el radio estimado no es dominante ([9bfa7b3](https://github.com/JoseloCelis/ODIN/commit/9bfa7b31623cbf0d26f2df9992d095c4f22b8a35))
+* **circulo:** no medir cuando el radio estimado no es dominante ([10ee783](https://github.com/JoseloCelis/ODIN/commit/10ee78382e5c0cb64557651c36b6a6e0759c3d5c))
+* **circulo:** olvidar el diámetro estimado cuando se rechaza medir ([e813507](https://github.com/JoseloCelis/ODIN/commit/e8135074aed28d9a163c1b271816aa1c49964dbe))
+
 ## [0.10.4](https://github.com/JoseloCelis/ODIN/compare/v0.10.3...v0.10.4) (2026-12-03)
 
 
