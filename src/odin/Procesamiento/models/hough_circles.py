@@ -20,7 +20,15 @@ from scipy.ndimage import maximum_filter
 # Umbral de ambigüedad del barrido de radios (spec hough-circles, R5): si el
 # segundo candidato supera esta fracción del primero, la detección se reporta
 # como ambigua en lugar de presentarse como certera.
-UMBRAL_AMBIGUEDAD = 0.8
+#
+# Bajado de 0,8 a 0,5 con medición (S15 de fase3-salida, 2026-12-03): los cinco
+# anillos reales medidos de `Imagenes_círculo_DICLECI/` dan 0,159–0,207, mientras
+# el arco `1.575_9` da **0,727** y con 0,8 pasaba raspando. Ahí el perfil radial
+# del gradiente es plano (−0,9 % sobre la mediana, sin máximo local en
+# r∈[40,600]) mientras los anillos reales dan +38 % y +41 %: no hay círculo que
+# medir, y sin embargo se reportaba r = 151,5 px. El umbral queda entre los dos
+# regímenes medidos, con 2,4x de margen sobre el real más alto.
+UMBRAL_AMBIGUEDAD = 0.5
 
 # Separación mínima, en píxeles, para considerar que dos radios son candidatos
 # distintos y no el mismo pico repartido entre radios vecinos.

@@ -70,6 +70,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119 (merge `b6285c6`, v0.10.0). La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). Las dos geometrías guardan su medición en el **marco de la imagen completa**. |
 | T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). | S13 | — (read-only: scripts en `/tmp`) | — | **hecho** — issue #120 (2026-12-03), medición read-only sin commits ni tests nuevos. 9/9 listas son **anillos completos** (cobertura 1,0 y hueco 0° en todas); calibración **afín** `r_px = 4,2997·n − 1,447` (rms 0,35 px, máx 0,52 px), mejor que la proporcional. Ver S13. |
 | T7 | Definir `xRecorte`/`yRecorte` en **todos** los caminos de `recortar_imagen`: hoy los dos *return* de imagen completa los dejan con el valor del recorte anterior y la medición sale desplazada (S1, contrato de marco). | S1 | `src/odin/utils/handleImage.py` | — | pendiente (issue #127) — deuda pre-existente, acordada para después de mergear #126 |
+| T8 | **Deuda acordada**: extender el pipeline para arcos — buscar más allá de `r0 = min(alto,ancho)/2` y admitir centros fuera del cuadro, para que los 44 disparos de arco de `Imagenes_círculo_DICLECI/` se puedan medir. Hoy el radio máximo medible es 192,6 µm (S15). | S15 | `src/odin/Procesamiento/models/hough_circles.py` | — | deuda: issue propio «Extender el pipeline para arcos» cuando el usuario lo decida |
 
 **Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
 guarda la medición tipada con su procedencia y la exporta a CSV o `.xlsx` desde el menú—
@@ -101,7 +102,75 @@ pero **sólo la última medición de la sesión**: no hay histórico, panel ni e
   anillo grueso con dispersión radial de ±40 px: es exactamente el tipo de dato
   con outliers que `circulo_robusto` resuelve.
 
+- **S15** — La otra serie, `Nueva carpeta/Imagenes_círculo_DICLECI/`
+  (66 BMP 4608x3288 24bpp), **sí** es la de "círculos grandes tomados por
+  partes", y se parte en dos mitades por una frontera medida, no supuesta.
+  **Sirven como patrón los 6 grupos completos en cuadro** — `30u`, `0.050`,
+  `40u`, `100u`, `0.127`, `150u`, **27 tomas**: dispersión **intra-grupo
+  0,02–0,27 %** (el radio es invariante al traslado, como el usuario aclaró), y
+  escala **8,516 → 8,541 px/µm** a lo largo de un rango de radio de 5x. Modelo
+  **afín** `r_px = 8,5486·r_µm − 1,21` (rms **0,218 px**, máx 0,367 px) frente a
+  la proporcional `8,5374·r_µm` (rms 0,620 px, máx 0,876 px): vuelve a ganar la
+  afín. `40u_2` queda fuera sola (cobertura 0,542).
+  **Los 4 grupos de arco** — `0.254`, `0.508`, `0.889`, `1.575`, **44 tomas** —
+  **no se pueden medir** con el pipeline actual, y es un límite estructural:
+  `estimar_radio_dominante` barre hasta `r0 = min(alto, ancho)/2 = 1644 px`, o
+  sea un **radio máximo medible de 192,6 µm**, mientras esos arcos necesitan
+  2 169, 4 337, 7 590 y 13 446 px, con el **centro fuera del cuadro**. No es
+  cuestión de umbrales.
+  **Requisito que se desprende de la medición**: cuando no hay un pico real de
+  radio, el estimador debe decirlo, no devolver uno espurio. Hoy `1.575_9`
+  devuelve `r = 151,5 px` y **pasa `validar_anillo`** (cobertura 0,847) mientras
+  el perfil radial del gradiente es plano: **−0,9 % sobre la mediana en ese
+  radio, y ningún máximo local** en `r ∈ [40, 600]`; los anillos reales dan
+  **+38,5 %** (`150u_1`) y **+41,4 %** (`100u_1`). El usuario lo confirmó
+  mirando la imagen: «ya vi la imagen es un arco».
+  **La compuerta no puede ser el arreglo**: desde los puntos solos el anillo
+  falso es indistinguible de uno real (puntos/píxel de circunferencia **1,21**
+  contra **1,17**; `pv` **11,5** contra 3,0–3,7 y 11,0 del `150u`; concentración
+  radial de los bordes fuertes **22,6–28,0 %** contra **21,8–33,5 %**). Por eso
+  el arreglo va en la etapa ⑦, que es quien tiene el perfil del acumulador.
+  **Criterio implementado**: la `ambiguedad` que el estimador ya calculaba —el
+  segundo candidato sobre el primero— separa los dos regímenes mejor que
+  cualquier estadístico de puntos. Medida en 6 imágenes (dos barridos de Hough
+  cada una, 7 min 25 s, 6 procesos en paralelo):
+
+  | imagen | `ambiguedad` | prominencia `max/mediana` |
+  |---|---|---|
+  | `30u_1` | 0,206 | 9,67x |
+  | `0.050_1` | 0,161 | 12,38x |
+  | `100u_1` | 0,173 | 7,00x |
+  | `0.127_1` | 0,159 | 10,50x |
+  | `150u_1` | 0,207 | 8,64x |
+  | `1.575_9` (arco) | **0,727** | 4,00x |
+
+  `UMBRAL_AMBIGUEDAD` baja de **0,8 a 0,5**: queda entre los regímenes medidos,
+  con 2,4x de margen sobre el real más alto y 1,45x por debajo del arco. Con 0,8
+  el arco pasaba raspando (0,727 < 0,8), que es exactamente lo que se veía.
+  Y **la app deja de medir un radio no dominante**: antes avisaba en la UI y
+  medía igual; ahora reporta el fallo, no llama a `LSC` y sugiere declarar el
+  diámetro a mano. El diámetro declarado por el operador no pasa por la
+  estimación y nunca se rechaza (test propio). Al rechazar, la corrida **olvida
+  el diámetro estimado** (`olvidar_detectado`): dejarlo en pantalla junto al
+  error haría creer que describe esta toma. Lo señaló la revisión nativa y se
+  comprobó que `EstadoDiametro` no se reinicia en ningún otro camino.
+  **Alcance de la evidencia**: 5 anillos reales + 1 arco. El umbral es medido,
+  no supuesto, pero la muestra de arcos es de una sola toma; ampliarla es parte
+  de T8.
+
 ## Log
+
+- **L22** (decisiones + evidencia, 2026-12-03) — Cerrada la medición DICLECI
+  (66/66, 55 min con 10 procesos, sin un solo `Traceback`). Decisiones del
+  usuario, verbatim: «Dejar como deuda para un issue mas adelante: "Extender el
+  pipeline para arcos", mientras aceptar el limite y documentarlo. Dale coon
+  usar sólo los 6 completos y finalmente el falso positivo», y sobre la compuerta
+  «Corregirlo en esta sesión». Sobre el nombre de la etapa ①: «nada de Gabor», la
+  etiqueta correcta es `derivgauss` (el código no implementa un Gabor: `DerivGauss`
+  construye una derivada gaussiana sin portadora sinusoidal). El falso positivo
+  se localizó primero en `validar_anillo` y se descartó **con medición**, no por
+  opinión: ver S15. Los 66 BMP no se versionan (`.gitignore:42` ignora `data/`) y
+  **no se borra ninguna imagen**. Deuda abierta como **T8**.
 
 - **L21** (corrección + evidencia, 2026-12-03) — El usuario corrige la premisa de
   #120: «Los .txt corresponden a las imagenes en la misma carpeta. Son
