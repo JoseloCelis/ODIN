@@ -68,7 +68,7 @@ superficie visual nueva (issue #100; el panel de resultados es del #58).
 | T3 | Escritor XLSX con import perezoso de `xlsxwriter`; test condicional (`importorskip`). | S6, S8 | `src/odin/utils/` | `feat(utils): exportar mediciones a XLSX` | **hecho** — #122 (`2a707c3`, v0.9.0), dos commits: implementación y arreglo del test |
 | T4 | Ítem en el `MenuButton` existente, diálogo de guardado con nombre sugerido por geometría e imagen, sensibilidad según haya medición. | S1, S5, S10 | `src/odin/views/main_window.py` | `feat(UI): agregar la exportación de mediciones al menú` | **hecho** — issue #119 (merge `b6285c6`, v0.10.0). En GTK4 la sensibilidad de un ítem de `Gio.Menu` se cambia en su `Gio.SimpleAction` (`set_enabled`), no en el ítem; el ítem sigue a su acción. |
 | T5 | Cableado: `_rama_circulo` deja de descartar `_r`/`_pv`; ambas ramas entregan su medición tipada a la capa de salida. Test de integración. | S4, S8, S9 | `src/odin/controllers/main_controller.py` | `feat(controlador): entregar la medición a la capa de salida` | **hecho** — issue #119 (merge `b6285c6`, v0.10.0). La cobertura se calcula con el centro del ajuste (el que se guarda) y centro y puntos se trasladan juntos al marco de la imagen completa; el *fallback* de recta reintenta `medir_trazo` sobre los sobrevivientes y, sin dos orillas medibles, **no** guarda medición (S10). Las dos geometrías guardan su medición en el **marco de la imagen completa**. |
-| T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). Antes hay que resolver el marco: las listas no están en coordenadas de la imagen (ver S13). | S13 | `tests/unit/Ajustes/` | — | pendiente (issue #120) |
+| T6 | Verificar el círculo contra patrón conocido usando las listas de `Circulos Servicio Micrometrologia` (radio nominal en el nombre). | S13 | — (read-only: scripts en `/tmp`) | — | **hecho** — issue #120 (2026-12-03), medición read-only sin commits ni tests nuevos. 9/9 listas son **anillos completos** (cobertura 1,0 y hueco 0° en todas); calibración **afín** `r_px = 4,2997·n − 1,447` (rms 0,35 px, máx 0,52 px), mejor que la proporcional. Ver S13. |
 | T7 | Definir `xRecorte`/`yRecorte` en **todos** los caminos de `recortar_imagen`: hoy los dos *return* de imagen completa los dejan con el valor del recorte anterior y la medición sale desplazada (S1, contrato de marco). | S1 | `src/odin/utils/handleImage.py` | — | pendiente (issue #127) — deuda pre-existente, acordada para después de mergear #126 |
 
 **Lo que hoy se puede hacer y lo que no**: la app ya recorre el camino completo —mide,
@@ -76,19 +76,45 @@ guarda la medición tipada con su procedencia y la exporta a CSV o `.xlsx` desde
 pero **sólo la última medición de la sesión**: no hay histórico, panel ni export por lotes
 (eso es #58). Sin medición el ítem del menú está insensible y no se abre ningún diálogo.
 
-- **S13** — Patrón descubierto para el círculo: en
+- **S13** — Patrón para el círculo: en
   `src/data/images/Circulos Servicio Micrometrologia/` el nombre de cada lista
-  lleva el **radio nominal en metros** (`img-r030`…`img-r0254`; la subcarpeta
-  lo confirma con series `0.050_1.bmp`…`0.127_5.bmp`). Cociente medido
-  px/(radio nominal) sobre las 9 listas: **4,2403 a 4,2922**, media **4,272**,
-  dispersión 0,5 % sobre un rango de 30 a 254 → escala ≈ 4,27 px/mm en el marco
-  de las listas. **Límite conocido**: el marco de las listas no es el de la
-  fotografía (bbox de puntos ≤ 2313 contra imágenes de 4608x3288), así que
-  están recortadas o reescaladas; usarlas como verdad de terreno exige resolver
-  eso primero. Cada lista trae anillo grueso con dispersión radial de ±40 px:
-  es exactamente el tipo de dato con outliers que `circulo_robusto` resuelve.
+  lleva el **radio nominal** (`img-r30`…`img-r254`, con padding inconsistente).
+  **Las 9 listas son anillos completos, no recortes de arco** (#120, 2026-12-03):
+  cobertura angular **1,0** (72/72 bins, hueco **0,000°**) y `validar_anillo` →
+  `True` en las nueve, medido con una implementación independiente de
+  `cobertura_angular`. El ajuste `LSC` deja residuales de 1,3 a 2,8 px rms, muy
+  por debajo de la dispersión radial de ±40 px del anillo grueso: los outliers
+  son de la lista, no del centro.
+  **Calibración**: el cociente px/nominal **no es constante** (sube de 4,2409 en
+  n=30 a 4,2942 en n=254 y se satura), así que la recta por el origen está mal
+  especificada. Modelo **afín** `r_px = 4,2997·n − 1,447` (rms **0,35 px**, máx
+  |res| **0,52 px**) frente a `r_px = 4,2918·n` (rms 0,83 px, máx 1,53 px): el
+  ancho de banda del patrón de radio queda por debajo de 1 px.
+  **Marco**: los `.txt` corresponden a las imágenes de la misma carpeta (decisión
+  del usuario, 2026-12-03) y sus bbox caen dentro de los 4608x3288 de la foto
+  (máx 2217 px), así que no hay evidencia de que estén en coordenadas de recorte.
+  En cualquier caso el **radio es invariante al traslado** y el resultado no
+  depende de resolver el marco; el **centro** sí, y esa comparación sigue sin
+  hacerse. **No confundir**: la lectura de «recortes de un círculo mayor tomado en
+  partes» es de la otra serie, `Nueva carpeta/Imagenes_círculo_DICLECI/`
+  (`0.050_1.bmp`…`0.508_5.bmp`), y **no** aplica a estas 9 listas. Cada lista trae
+  anillo grueso con dispersión radial de ±40 px: es exactamente el tipo de dato
+  con outliers que `circulo_robusto` resuelve.
 
 ## Log
+
+- **L21** (corrección + evidencia, 2026-12-03) — El usuario corrige la premisa de
+  #120: «Los .txt corresponden a las imagenes en la misma carpeta. Son
+  anillos(circulos) completos. Mi aclaracion va para Nueva
+  carpeta/Imagenes_círculo_DICLECI/». La lectura de «recortes de un círculo de
+  mucho más radio tomado en partes» era de la **otra serie** (`0.050_1.bmp`…
+  `0.508_5.bmp`), no de las 9 listas. T6 se cierra read-only: 9/9 con cobertura
+  1,0, hueco 0,000° y `validar_anillo` en `True`; `LSC` reproduce los valores ya
+  hardcodeados en `tests/unit/Ajustes/test_etapa9_imagen_real.py`
+  (`(503.8527, 509.3971, 428.2332)` y `(256.8915, 303.5525, 213.9477)`), que
+  sirve de ancla externa. La calibración pasa de proporcional a **afín**
+  (rms 0,83 → 0,35 px). Los 10 BMP de 15 MB no se decodificaron: las listas
+  bastaron. Sin cambios de código ni de tests.
 
 - **L20** (cierre, 2026-12-03) — Merge de #126 (`b6285c6`) y release **v0.10.0**
   (`787b933`, #128, publicada 2026-12-03T00:30:21Z); la rama
