@@ -22,9 +22,11 @@ import numpy as np
 import pytest
 from gi.repository import GdkPixbuf
 
-from src.odin.Ajustes import MedicionTrazo
+from src.odin.Ajustes import MedicionCirculo, MedicionTrazo
+from src.odin.Ajustes.models import cobertura_angular
 from src.odin.Procesamiento import EvidenciaGeometria, Geometria
 from src.odin.controllers import main_controller
+from src.odin.utils.salida_mediciones import Procedencia
 
 
 INF = float("inf")
@@ -134,6 +136,8 @@ class _FakeVentana:
         # (despacho al hilo principal con GLib.idle_add), no tocando las
         # vistas desde el hilo de fondo. Se registran para poder observarlo.
         self.resultados_mostrados: list[dict] = []
+        # Cuántas veces se pidió actualizar la sensibilidad del ítem de export.
+        self.sensibilidad_export = 0
 
     def mostrar_resultados(self, imagenes: dict) -> None:
         """Registra los resultados que el controlador entrega para renderizar."""
@@ -144,6 +148,10 @@ class _FakeVentana:
 
     def finalizar_proceso_exitoso(self) -> None:
         self.exitos += 1
+
+    def _actualizar_export_sensible(self) -> None:
+        """Sustituto de la vista: registra la actualización (T4)."""
+        self.sensibilidad_export += 1
 
 
 def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
@@ -178,7 +186,15 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
             UMBRAL_AMBIGUEDAD=0.5,
         ),
         "circleFilter": Mock(
-            find_circle=Mock(return_value=np.array([[1.0, 2.0]])),
+            # Cuadrado de 4 puntos alrededor del centro del ajuste (1, 2):
+            # su hueco es 90° con el centro del ajuste y 290° con el ancla
+            # de Hough (5, 5), así que la cobertura guardada se puede
+            # discriminar por el marco en que se calcula.
+            find_circle=Mock(
+                return_value=np.array(
+                    [[1.0, -1.0], [4.0, 2.0], [1.0, 5.0], [-2.0, 2.0]]
+                )
+            ),
             validar_anillo=Mock(return_value=(True, "")),
         ),
         "LSC": Mock(Circulo_simple=Mock(return_value=(1.0, 2.0, 10.0, 0.0))),
@@ -203,6 +219,9 @@ def _controlador(ventana: _FakeVentana):
     logger = SimpleNamespace(set_application_name=lambda nombre: None)
     controlador = main_controller.OdinController(bootstrap, logger, ventana)
     controlador.current_image = np.zeros((12, 12))
+    # El pipeline sólo corre con una imagen cargada; así se reproduce el
+    # invariante real (`on_process_clicked` exige `ruta_imagen`).
+    controlador.ruta_imagen = "prueba.bmp"
     return controlador, modulos, bordes
 
 
@@ -505,4 +524,293 @@ def test_t3_trazo_delgado_usa_fallback_linea_unica(monkeypatch):
 
     # Verificar que se hizo fallback a ajuste de recta única
     modulos["LineaRobusta"].linea_robusta.assert_called_once()
+    assert ventana.exitos == 1
+
+
+# ---------------------------------------------------------------------------
+# T5 — ambas ramas entregan su medición tipada a la capa de salida
+# ---------------------------------------------------------------------------
+
+def test_t5_circulo_guarda_medicion_en_el_marco_de_la_imagen(monkeypatch):
+    """Centro, puntos y cobertura comparten marco y procedencia (S4, S9)."""
+    ventana = _FakeVentana()
+    ventana.xRecorte = 50
+    ventana.yRecorte = 30
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+
+    medicion = controlador.ultima_medicion
+    assert isinstance(medicion, MedicionCirculo)
+
+    # Centro y puntos, juntos, en el marco de la imagen completa.
+    np.testing.assert_allclose(medicion.centro, [51.0, 32.0])
+    puntos_recorte = modulos["circleFilter"].find_circle.return_value
+    np.testing.assert_allclose(medicion.puntos, puntos_recorte + [50.0, 30.0])
+
+    # La cobertura describe el círculo del ajuste —el que se guarda— y no el
+    # ancla de Hough: el cuadrado mide 90° de hueco con (1, 2) y 290° con
+    # (5, 5), así que un cálculo en el marco equivocado se nota.
+    esperado_cobertura, esperado_hueco = cobertura_angular(
+        puntos_recorte, (1.0, 2.0)
+    )
+    assert medicion.cobertura == pytest.approx(esperado_cobertura)
+    assert medicion.hueco_deg == pytest.approx(esperado_hueco)
+
+    # S9: la procedencia es la del plan, sin volver a clasificar.
+    assert controlador.ultima_procedencia.origen == "operador"
+    assert controlador.ultima_procedencia.confianza is None
+    assert controlador.ultima_procedencia.imagen == "prueba.bmp"
+
+    # La sensibilidad del ítem se despacha al hilo principal (§6.3).
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_con_trazo_guarda_medicion_tipada(monkeypatch):
+    """La rama de la recta guarda el `MedicionTrazo` de `medir_trazo` (S8)."""
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    medicion_falsa = MedicionTrazo(
+        linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([0.0, 5.0, 1.0, 0.0]),
+        puntos_a=np.array([[1.0, 1.0]]),
+        puntos_b=np.array([[1.0, 9.0]]),
+    )
+    monkeypatch.setattr(
+        main_controller, "medir_trazo", lambda *_args: medicion_falsa
+    )
+
+    controlador._tarea_pesada_computacional()
+
+    assert controlador.ultima_medicion is medicion_falsa
+    assert controlador.ultima_procedencia.origen == "operador"
+    assert controlador.ultima_procedencia.confianza is None
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
+    monkeypatch, tmp_path
+):
+    """Con recorte activo el trazo se guarda en el marco de la imagen completa.
+
+    `puntos_borde`, `Gx`, `Gy` y `DetectedEdges` salen de `current_image`, que
+    es la matriz recortada, y `medir_trazo` mide en ese marco: como la rama del
+    círculo, centro y puntos se trasladan juntos con `xRecorte`/`yRecorte`
+    antes de guardar, para que ambas geometrías exporten las coordenadas del
+    operador (S4). El subtítulo del resultado dice el mismo marco que el
+    archivo.
+    """
+    ventana = _FakeVentana()
+    ventana.xRecorte = 50
+    ventana.yRecorte = 30
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    # Primero la rama del círculo: su medición guarda el marco de referencia.
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+    medicion_circulo = controlador.ultima_medicion
+    assert isinstance(medicion_circulo, MedicionCirculo)
+    # Centro del ajuste (1, 2) en el recorte, trasladado por el controlador.
+    np.testing.assert_allclose(medicion_circulo.centro, [51.0, 32.0])
+
+    # Después la rama de la recta, con la medición en el marco del recorte.
+    controlador.establecer_geometria(1)  # Recta
+    en_recorte = MedicionTrazo(
+        linea_a=np.array([432.49, 205.0, 1.0, 0.0]),
+        linea_b=np.array([490.97, 205.0, 1.0, 0.0]),
+        ancho=58.3727,
+        centro=np.array([461.73, 205.0, 1.0, 0.0]),
+        puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
+        puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),
+    )
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+
+    controlador._tarea_pesada_computacional()
+
+    medicion = controlador.ultima_medicion
+    assert isinstance(medicion, MedicionTrazo)
+    desplazamiento = np.array([ventana.xRecorte, ventana.yRecorte], dtype=float)
+
+    # Centro, orillas y puntos, juntos, en el marco de la imagen completa.
+    np.testing.assert_allclose(
+        medicion.centro[:2], en_recorte.centro[:2] + desplazamiento
+    )
+    np.testing.assert_allclose(
+        medicion.linea_a[:2], en_recorte.linea_a[:2] + desplazamiento
+    )
+    np.testing.assert_allclose(
+        medicion.linea_b[:2], en_recorte.linea_b[:2] + desplazamiento
+    )
+    np.testing.assert_allclose(medicion.puntos_a, en_recorte.puntos_a + desplazamiento)
+    np.testing.assert_allclose(medicion.puntos_b, en_recorte.puntos_b + desplazamiento)
+
+    # Direcciones y ancho no dependen del marco.
+    np.testing.assert_allclose(medicion.centro[2:], en_recorte.centro[2:])
+    assert medicion.ancho == pytest.approx(en_recorte.ancho)
+
+    # Mismo desplazamiento que la rama del círculo: una sola convención.
+    np.testing.assert_allclose(
+        medicion.centro[:2] - en_recorte.centro[:2],
+        medicion_circulo.centro - np.array([1.0, 2.0]),
+    )
+
+    # Lo que muestra la UI es el mismo marco que se guarda.
+    rho = float(
+        medicion.centro[0] * medicion.centro[3]
+        - medicion.centro[1] * medicion.centro[2]
+    )
+    assert f"centro rho {rho:.1f}px" in (ventana.row_geometria.subtitle or "")
+
+    # Y el archivo exportado lleva esas coordenadas, no las del recorte.
+    destino = tmp_path / "lineas.csv"
+    exito, mensaje = controlador.exportar_medicion(destino, "csv")
+    assert exito is True, mensaje
+    texto = destino.read_bytes().decode("utf-8")
+    assert "511.730" in texto  # centro_x en el marco de la imagen completa
+    assert "235.000" in texto  # centro_y
+    assert "482.490" in texto  # orilla_a_x trasladada
+    assert "461.730" not in texto  # la coordenada del recorte no se exporta
+
+
+def test_sin_atributos_de_recorte_ambas_ramas_midieron_con_desplazamiento_cero(
+    monkeypatch,
+):
+    """Modo imagen completa: `recortar_imagen` no define `xRecorte`/`yRecorte`.
+
+    Las dos ramas leen el mismo desplazamiento y, sin atributos, es cero: la
+    medición se guarda en el marco de la imagen completa —que en este modo
+    coincide con el de trabajo— en lugar de reventar el hilo de fondo.
+    """
+    ventana = _FakeVentana()
+    del ventana.xRecorte
+    del ventana.yRecorte
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+    medicion_circulo = controlador.ultima_medicion
+    assert isinstance(medicion_circulo, MedicionCirculo)
+    np.testing.assert_allclose(medicion_circulo.centro, [1.0, 2.0])
+
+    controlador.establecer_geometria(1)  # Recta
+    en_recorte = MedicionTrazo(
+        linea_a=np.array([10.0, 20.0, 1.0, 0.0]),
+        linea_b=np.array([10.0, 30.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([10.0, 25.0, 1.0, 0.0]),
+        puntos_a=np.array([[10.0, 20.0]]),
+        puntos_b=np.array([[10.0, 30.0]]),
+    )
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+
+    controlador._tarea_pesada_computacional()
+
+    medicion_trazo = controlador.ultima_medicion
+    assert isinstance(medicion_trazo, MedicionTrazo)
+    np.testing.assert_allclose(medicion_trazo.centro, en_recorte.centro)
+    assert ventana.exitos == 2
+
+
+def test_t5_recta_fallback_tambien_entrega_medicion_tipada(monkeypatch):
+    """El fallback de recta única reintenta `medir_trazo` con sus sobrevivientes."""
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    medicion_falsa = MedicionTrazo(
+        linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([0.0, 5.0, 1.0, 0.0]),
+        puntos_a=np.array([[1.0, 1.0]]),
+        puntos_b=np.array([[1.0, 9.0]]),
+    )
+    llamadas: list[np.ndarray] = []
+
+    def _medir_trazo(puntos, gx, gy, theta):
+        llamadas.append(puntos)
+        # Primera llamada (trazo): sin orillas medibles; segunda (fallback): sí.
+        return None if len(llamadas) == 1 else medicion_falsa
+
+    monkeypatch.setattr(main_controller, "medir_trazo", _medir_trazo)
+
+    controlador._tarea_pesada_computacional()
+
+    modulos["LineaRobusta"].linea_robusta.assert_called_once()
+    assert len(llamadas) == 2, "el fallback debe reintentar la medición tipada"
+    assert controlador.ultima_medicion is medicion_falsa
+    assert controlador.ultima_procedencia is not None
+    assert ventana.sensibilidad_export >= 1
+    assert ventana.exitos == 1
+
+
+def test_t5_recta_fallback_sin_trazo_no_inventa_medicion(monkeypatch):
+    """Sin dos orillas medibles no hay medición: S10, el ítem queda insensible."""
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: None)
+
+    controlador._tarea_pesada_computacional()
+
+    # La recta sí se ajustó y se mostró, pero no hay medición que exportar.
+    assert controlador.ultima_medicion is None
+    assert controlador.ultima_procedencia is None
+    assert ventana.sensibilidad_export == 0
+    assert ventana.exitos == 1
+
+
+def test_corrida_sin_medicion_borra_la_medicion_anterior(monkeypatch):
+    """R4: una corrida que no mide no deja exportable la medición de la anterior.
+
+    Sin dos orillas medibles no hay medición (S10): lo que quedaba del run
+    anterior ya no corresponde a lo que está en pantalla, se borra y la
+    sensibilidad del ítem se despacha al hilo principal (§6.3).
+    """
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    # Medición de la corrida anterior, todavía en el menú.
+    controlador.ultima_medicion = MedicionTrazo(
+        linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
+        ancho=10.0,
+        centro=np.array([0.0, 5.0, 1.0, 0.0]),
+        puntos_a=np.array([[1.0, 1.0]]),
+        puntos_b=np.array([[1.0, 9.0]]),
+    )
+    controlador.ultima_procedencia = Procedencia(
+        imagen="prueba.bmp",
+        fecha_hora="2026-12-02T10:00:00",
+        origen="operador",
+        confianza=None,
+    )
+
+    controlador.establecer_geometria(1)  # Recta
+    # Ninguna de las dos oportunidades (trazo y fallback) encuentra orillas.
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: None)
+
+    controlador._tarea_pesada_computacional()
+
+    # Nada de la corrida anterior queda exportable: sin medición no hay nombre
+    # sugerido, no hay archivo y el ítem se vuelve insensible.
+    assert controlador.ultima_medicion is None
+    assert controlador.ultima_procedencia is None
+    assert controlador.nombre_sugerido_exportacion("csv") is None
+    assert ventana.sensibilidad_export == 1
     assert ventana.exitos == 1

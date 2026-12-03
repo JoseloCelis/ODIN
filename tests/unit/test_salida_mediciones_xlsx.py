@@ -9,6 +9,8 @@ función, no que el archivo quedó bien.
 
 from __future__ import annotations
 
+import csv
+import io
 import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
@@ -246,8 +248,27 @@ def test_la_hoja_lleva_el_nombre_de_su_geometria(tmp_path):
     assert nombres == ["circulos"]
 
 
-def test_los_tipos_declarados_cubren_todas_las_columnas():
-    assert len(TIPOS_CIRCULOS) == len(COLUMNAS_CIRCULOS)
+def test_los_tipos_declarados_describen_el_archivo(tmp_path):
+    """El tipo de cada columna se declara una vez; el archivo tiene que respetarlo.
+
+    Leer la fila del `.xlsx` prueba que la declaración describe lo escrito; comparar
+    sólo los largos habría pasado con tipos mal declarados.
+    """
+    destino = tmp_path / "circulos.xlsx"
+    escribir_circulos_xlsx(circulo(), procedencia_automatica(), destino)
+
+    with _paquete(destino) as paquete:
+        celdas = _fila(paquete, 2)
+
+    assert len(celdas) == len(COLUMNAS_CIRCULOS)
+    for declarado, (tipo_xml, _valor, _estilo) in zip(
+        TIPOS_CIRCULOS, celdas, strict=True
+    ):
+        assert declarado in ("numero", "texto")
+        # XlsxWriter omite `t` en las celdas numéricas: el tipo por defecto es `n`.
+        esperado = "s" if declarado == "texto" else None
+        assert tipo_xml == esperado, (declarado, tipo_xml)
+
     assert len(TIPOS_LINEAS) == len(COLUMNAS_LINEAS)
 
 
@@ -260,7 +281,11 @@ def test_el_xlsx_lleva_los_mismos_valores_que_el_csv(tmp_path):
     escribir_circulos_csv(medicion, procedencia_automatica(), origen)
     escribir_circulos_xlsx(medicion, procedencia_automatica(), destino)
 
-    fila_csv = origen.read_bytes().decode("utf-8").split("\r\n")[1].split(",")
+    texto_csv = origen.read_bytes().decode("utf-8")
+    # `csv.reader`, no `split(",")`: un campo entre comillas puede llevar comas.
+    # La fila 0 es el encabezado; la medición empieza en la 1.
+    filas_csv = list(csv.reader(io.StringIO(texto_csv, newline="")))
+    fila_csv = filas_csv[1]
 
     with _paquete(destino) as paquete:
         datos = [valor for _, valor, _ in _fila(paquete, 2)]
