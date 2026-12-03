@@ -8,6 +8,8 @@ from gi.repository import Gtk, Gdk, GdkPixbuf, cairo
 import logging
 from typing import Any
 
+from .recorte import Recorte
+
 registro = logging.getLogger(__name__)
 
 
@@ -77,20 +79,23 @@ def matriz_a_pixbuf(matriz_numpy: np.ndarray) -> GdkPixbuf.Pixbuf | None:
     )
     return pixbuff
 
-def _imagen_completa(self: Any) -> np.ndarray:
-    """Devuelve la imagen completa y fija el marco: sin recorte, offset cero.
+def _imagen_completa(self: Any) -> Recorte:
+    """Devuelve la imagen completa con el marco en el origen.
 
     Es la única definición del marco del recorte: si se devuelve la imagen
-    entera, `xRecorte`/`yRecorte` no pueden conservar el valor de un recorte
-    anterior, porque el controlador los descuenta de la medición y el archivo
-    exportado mentiría (#127, T7).
+    entera, el `origen` es `(0, 0)` y no hay estado que se olvide de resetear,
+    porque el controlador descuenta el origen de la medición y el archivo
+    exportado mentiría si sobreviviera un recorte anterior (#127, T7; #137).
     """
-    self.xRecorte = 0
-    self.yRecorte = 0
-    return self.image_loaded.copy()
+    return Recorte(matriz=self.image_loaded.copy(), origen=(0, 0))
 
 
-def recortar_imagen(self: Any) -> np.ndarray | None:
+def recortar_imagen(self: Any) -> Recorte | None:
+        """Devuelve la submatriz a procesar junto con su marco.
+
+        El marco viaja en el valor devuelto y **no** se escribe en la ventana:
+        es un dato del pipeline (S14), no estado del widget (#137).
+        """
         #Calcula el área de recorte real sobre la matriz NumPy original."""
         if self.image_loaded is None:
             return None
@@ -133,8 +138,8 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
         offset_y = (alto_widget - alto_pintado) / 2
 
         # 2. Traducimos las coordenadas del mouse a píxeles de la matriz
-        self.xRecorte = x1 = int((self.image_container.x1 - offset_x) / escala)
-        self.yRecorte = y1 = int((self.image_container.y1 - offset_y) / escala)
+        x1 = int((self.image_container.x1 - offset_x) / escala)
+        y1 = int((self.image_container.y1 - offset_y) / escala)
         x2 = int((self.image_container.x2 - offset_x) / escala)
         y2 = int((self.image_container.y2 - offset_y) / escala)
         
@@ -159,7 +164,7 @@ def recortar_imagen(self: Any) -> np.ndarray | None:
             x1,
             y1,
         )
-        return submatriz 
+        return Recorte(matriz=submatriz, origen=(x1, y1))
 
 class VisualizadorInteractivo(Gtk.Overlay):
     def __init__(self) -> None:
