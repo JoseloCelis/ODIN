@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.3](https://github.com/JoseloCelis/ODIN/compare/v0.10.2...v0.10.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **ci:** endurecer el generador de notas de release contra evidencia falsa e inyección de prompt ([741b00b](https://github.com/JoseloCelis/ODIN/commit/741b00b9bbe13672aba40531db102baf4f2bebb9))
+
 ## [0.10.2](https://github.com/JoseloCelis/ODIN/compare/v0.10.1...v0.10.2) (2026-12-03)
 
 
