@@ -87,6 +87,29 @@ src/odin/
 - **Vista**: GTK 4 / Libadwaita imperativo (sin `.blp` ni GtkBuilder).
 - **Controladores**: pesado en `threading.Thread`, resultados a la vista con `GLib.idle_add`.
 
+## Datos y documentación adicional
+
+### `data/` (raíz del repositorio)
+El dataset de imágenes de micrometría (no versionado, ~3.1 GB) vive en `data/` en la raíz del repo. No está versionado por `.gitignore`. Incluye:
+- `data/images/Circulos Servicio Micrometrologia/Nueva carpeta/Imagenes_círculo_DICLECI/` — 66 imágenes BMP para pruebas del pipeline de círculos.
+- `data/images/Lineas Servicio Micrometrologia/` — imágenes de líneas para pruebas del pipeline de trazos.
+
+### `odd/` (espejado en `docs/odd/`)
+Documentación de desarrollo (ODD): specs, tasks y decisiones del proyecto:
+- `odd/specs/` — especificaciones de requisitos (espejo: `docs/specs/`)
+- `odd/tasks/` — tareas y seguimiento de features (espejo: `docs/odd/tasks/`)
+- `odd/prompts/` — prompts de Kiro (no versionados en `docs/`)
+
+### Releases
+Última versión: **v0.10.5**. Releases anteriores en [Releases](https://github.com/JoseloCelis/ODIN/releases).
+
+### Issues abiertos principales
+- **#58** — System design en Penpot (epícola #140)
+- **#101** — Fase 4: momentos de Zernike
+- **#149** — T8: extender pipeline a arcos completos
+- **#150** — R2-001: unificar limpieza de diámetro detectado
+- **#152** — Pruebas del pipeline de círculos con imágenes de `data/`
+
 ## Releases
 
 Versiones y notas: [Releases](https://github.com/JoseloCelis/ODIN/releases)
