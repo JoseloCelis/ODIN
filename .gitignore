@@ -49,6 +49,8 @@ data/
 # Git no puede re-incluir un archivo cuyo directorio padre esta excluido, por eso
 # se excluye el contenido de odd/ y no el directorio mismo.
 odd/*
+!odd/prompts/
+!odd/prompts/*.md
 !odd/tasks/
 odd/tasks/*
 !odd/tasks/*.md
