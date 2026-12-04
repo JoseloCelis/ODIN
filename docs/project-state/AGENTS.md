@@ -14,8 +14,8 @@ These operational rules supersede any autonomous agent behavior. You **MUST** ob
 * **✅ ALWAYS:** Update `MEMORY.md` (and its Engram mirror) when a task changes project state: code, config, CI, releases, or decisions. Read-only work (diagnosis, dry-runs, verification) belongs in Engram only.
 * **🚫 STALE LEDGER IS A DEFECT:** `MEMORY.md` reflects the *current* state, not a history. Rewrite stale sections instead of appending; never leave a merged, released, or superseded state described as pending.
 * **📋 PR CHECK:** `MEMORY.md` is a **local-only ledger** (gitignored; never committed nor pushed). Update it in your working copy when a task changes project state, and state in the PR description what project state changed so the ledger can be refreshed.
-* **📏 SIZE BUDGET:** `AGENTS.md` must stay **between 250 and 400 lines** (hard cap 400). Never just append: a new section must compact or replace something of equal value, and every addition is checked with `wc -l AGENTS.md` before committing. `MEMORY.md` stays at **≤50 lines**.
-* **🔎 SEARCH ORDER:** for cross-file or symbol-level questions (who calls this, what breaks if I change it, where is this defined) use **`codegraph` before** ad-hoc `grep`/`read` spelunking — see §11. Reserve `grep` for literal text, config and docs.
+* **📏 SIZE BUDGET:** `AGENTS.md` must stay **between 100 and 200 lines** (hard cap 200). Never just append: a new section must compact or replace something of equal value, and every addition is checked with `wc -l AGENTS.md` before committing. `MEMORY.md` stays at **≤50 lines**.
+* **🔎 SEARCH ORDER:** for cross-file or symbol-level questions (who calls this, what breaks if I change it, where is this defined) use **`codegraph` before** ad-hoc `grep`/`read` spelunking. Reserve `grep` for literal text, config and docs.
 * **⚠️ ASK BEFORE:** Installing new dependencies, creating new files, changing data formats, modifying ODIN's codebase, and explaining proposed changes beforehand.
 * **🚫 NEVER:** Modify existing ODIN code without asking for explicit user permission first.
 
@@ -31,109 +31,6 @@ These operational rules supersede any autonomous agent behavior. You **MUST** ob
 * **Session Lifecycle:** At session start, read both **Engram** and **`MEMORY.md`**. At task end, when project state changed, update both with current state, key decisions (including *why*), and errors to avoid.
 * **Conflict Resolution:** If a discrepancy arises between **Engram** and **`MEMORY.md`**, **stop and ask the user** which source prevails before proceeding.
 * **Hygiene:** Never store sensitive data (keys, tokens, personal info). Prune outdated entries; promote permanent findings to `AGENTS.md`.
-
----
-
-## 3. Multi-Agent Environment & Skill Registry Protocol
-This workspace operates via an interchangeable, non-hierarchical tool pipeline (`opecode`, `agy`, and `harness pi`), coordinated globally by `gentle-shell` under Alan Buscaglia's **Receive-Driven Development (RDD)** framework. Do not inject raw `SKILL.md` payloads into the main orchestrator context window.
-
-### Skills — Single Global Store, Per-Agent Symlinks
-
-This workspace relies on the **Open Agent Skills** ecosystem. There is **one canonical store on the machine**: `~/.agents/skills/<name>` (installed with `npx skills`), plus `_shared/` for references reused across skills. Every agent consumes the same store through **symlinks**, never through copies:
-
-* **Repo-side links:** `.agents/skills/<name> -> ~/.agents/skills/<name>` (gitignored, per repo `.gitignore`). Today the repo links eight: the tooling ones (`admin`, `github-pr`, `python`, `sync-skills-wsl`, `gtk-ui-ux-engineer`) and the three §5 below declares mandatory (`penpot-uiux-design`, `chained-pr`, `work-unit-commits`). The rest of the global skills are reachable anyway because agents read the store directly; the links exist so repo-scoped consumers that only look at `.agents/skills` find the ones this project actually uses.
-* **Agent-side links:** `gentle-shell` (this harness), OpenCode, `agy` and GitHub Copilot resolve `~/.agents/skills` at runtime; on Windows/WSL the sync skill `sync-skills-wsl` keeps both sides pointing at one store.
-
-**Rules:** add or update a skill **in the global store only**, then link it where it is consumed. **Do not embed inline skill definitions (*skill payloads*) in prompts, do not copy a skill into the repo, and do not attempt to reinstall or re-fetch already-linked local skills** (that breaks the symlinks). If a skill path does not resolve, report it and run `sync-skills-wsl`; do not clone a replacement.
-
-### Core Knowledge Units (Gentle AI Skills)
-* **Workflows:** Utilize **Gentle AI Skills** as reusable knowledge units for recurring development tasks (branches/PRs, commits, code reviews, design, issues, etc.).
-
-### Registry Dependencies (`skills.sh`)
-* **Runtime Logic:** `miles990/claude-software-skills` (Skill: `python`)
-* **UI/UX Engine:** `gotar/opencode-config` (Skill: `gtk-ui-ux-engineer`)
-* **Environment Sync:** `zjkal/sync-skills-wsl-skill` (Skill: `sync-skills-wsl`)
-* **OS Telemetry:** `evolv3-ai/vibe-skills` (Skill: `admin`)
-
-### Local Subagent Protocol
-1. **The parent resolves paths once per session** and passes them to subagents; it does not paste skill bodies into the prompt.
-2. **Subagents read those `SKILL.md` files first** (`paths-injected`) or report the path as unavailable; they never reconstruct a skill from memory.
-3. **Lifecycle Triggers:**
-   * `/skill-creation` → `gentle-ai-skill-creator` (valid frontmatter required)
-   * `improve skills` / `audit skills` → `gentle-ai-skill-improver`
-   * `update skills` / `actualizar skills` → `gentle-ai-skill-registry`
-4. **Custom project skills** live in the global store as `~/.agents/skills/odin-*` (e.g., `odin-pipeline`, `odin-testing`, `odin-gtk-debug`); the repo links them under `.agents/skills/` only if the repo itself must pin them.
-5. **Mandatory for this project:** `gtk-ui-ux-engineer` for any GTK4/Libadwaita UI work, `python` for Python, `penpot-uiux-design` for Penpot work, plus `chained-pr`/`work-unit-commits` when a change exceeds review budget.
-
-### Discovery Intent-Driven
-For skill-shaped requests, `<available_skills>` is a discovery aid only, never overriding a concrete ask. See `orchestrator-skills.md` for order and hints.
-
----
-
-## 4. Architectural Pattern: Business-Driven Inverted MVC
-ODIN follows Alan's Inverted MVC architecture. Code lives under `src/odin/` and is partitioned by successive business pipeline stages (`Preprocesamiento`, `Procesamiento`, `Ajustes`), each encapsulating its own decoupled `models/`, `views/`, and `controllers/`.
-
-### Complete Source Layout (`src/odin/`)
-```text
-src/
-├── main.py                         # Entry point (delegates to odin.views.main_window.main)
-└── odin/
-    ├── __init__.py
-    ├── __main__.py                 # Supports `python3 -m odin`
-    ├── bootstrap.py                # Logging, paths, hardware env setup, heavy imports
-    ├── utils/
-    │   ├── __init__.py
-    │   └── handleImage.py          # OpenCV ↔ GdkPixbuf / Gdk.Texture bridge (alias `handle`)
-    ├── views/
-    │   ├── __init__.py
-    │   ├── main_window.py          # Main window (Adw.ApplicationWindow)
-    │   ├── interactive_viewer.py   # VisualizadorInteractivo (Cairo viewport)
-    │   └── compartido/             # Shared generic views reused across domains
-    │       └── __init__.py
-    ├── controllers/
-    │   ├── __init__.py
-    │   └── main_controller.py      # Primary orchestrator (load, pipeline, threads)
-    ├── Preprocesamiento/           # Domain: stages ①-②
-    │   ├── __init__.py             # Public aliases: kernelSeparable, MagnitudGradiente
-    │   ├── models/
-    │   │   ├── __init__.py
-    │   │   └── convolucion.py      # Conv2D/ConvC/ConvR (1D separable convolution)
-    │   ├── views/
-    │   └── controllers/
-    ├── Procesamiento/              # Domain: stages ③-⑦
-    │   ├── __init__.py
-    │   ├── models/
-    │   │   ├── __init__.py
-    │   │   └── strategies/         # Strategy Pattern (planned)
-    │   │       └── base_strategy.py  # DeteccionStrategy (abstract)
-    │   ├── views/
-    │   └── controllers/
-    └── Ajustes/                    # Domain: stages ⑧-⑨
-        ├── __init__.py
-        ├── models/
-        │   └── __init__.py
-        ├── views/
-        └── controllers/
-```
-
-### 9-Stage Subpixel Processing Pipeline & Public Aliases
-**Algorithms MUST be imported exclusively through domain `__init__.py` public aliases** (e.g., `from odin.Preprocesamiento import kernelSeparable`, `from odin.utils import handle`). Never import algorithm files directly.
-
-| Stage | Module (`src/odin/...`) | Public Alias | Role |
-|-------|-------------------------|--------------|------|
-| ① | `Preprocesamiento/models/deri_gauss.py` | `kernelSeparable` | Separable Gaussian-derivative gradient kernel (Conv2D/ConvC/ConvR) |
-| ② | `Preprocesamiento/models/mag_fase.py` | `MagnitudGradiente` | Gradient magnitude and direction |
-| ③ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` | Vectorized Non-Maximum Suppression (subpixel interpolation) |
-| ④ | `Procesamiento/models/otsu_rosin.py` | `Otsu` | Otsu and Rosin automatic thresholding |
-| ⑤ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` | Double thresholding |
-| ⑥ | `Procesamiento/models/edge_track_hyst.py` | `DoubleTh` | Non-recursive hysteresis → final edges |
-| ⑦ | `Procesamiento/models/hough_circles.py` | `aproxHough` | Approximate circle center detection (Hough) |
-| ⑧ | `Ajustes/models/find_circle.py` | `circleFilter` | ±10 px annulus point filtering |
-| ⑨ | `Ajustes/models/circulo_simple.py` | `LSC` | Least-Squares Circle fitting `(x, y, r)` |
-
-### Centralized Config & Strategy Pattern
-* **Centralized Configuration:** No centralized config file exists yet: processing parameters and thresholds are currently defined in code (model modules) and UI/default settings. A `config/config.yaml` is planned; until it lands, do NOT reference it.
-* **Strategy Extension:** New detection algorithms must subclass `DeteccionStrategy` (`src/odin/Procesamiento/models/strategies/base_strategy.py`), implement `detectar(self, imagen_np: np.ndarray, **kwargs) -> np.ndarray`, and register in the controller without altering views.
 
 ---
 
@@ -197,28 +94,6 @@ Every patch or PR generated or audited by `opecode`, `agy`, or `harness pi` **MU
 
 ---
 
-## 8. Quick Reference (Key Files)
-
-| Purpose | File |
-|---------|------|
-| Bootstrap & startup | `src/odin/bootstrap.py` |
-| Main window | `src/odin/views/main_window.py` |
-| Main controller | `src/odin/controllers/main_controller.py` |
-| Preprocesamiento aliases | `src/odin/Preprocesamiento/__init__.py` |
-| Procesamiento aliases | `src/odin/Procesamiento/__init__.py` |
-| Ajustes aliases | `src/odin/Ajustes/__init__.py` |
-| Image utils (handle) | `src/odin/utils/handleImage.py` |
-| Base strategy | `src/odin/Procesamiento/models/strategies/base_strategy.py` |
-| Tests | `tests/` (pytest) |
-| Project memory | `MEMORY.md` |
-| Kiro specs | `.kiro/specs/` (9 specs) |
-| ODD specs & tasks | `odd/specs/`, `odd/tasks/` (versioned mirror in `docs/odd/`) |
-| Design tokens (local) | `design/system.md` |
-| Artboards (local) | `design/odin-desktop-dashboard/*.html` |
-| Design system (Penpot) | file `Desktop Dashboard` · `Page 1` (boards 01–07) |
-
----
-
 ## 9. Project Conventions & Memory (Summary)
 
 * **Language (Code/UI/Commits):** Spanish (this document is the only English exception).
@@ -258,30 +133,9 @@ The design system is **specified locally and mirrored in Penpot**, which is the 
 
 ---
 
-## 11. Tooling: MCP & Context7
-
-MCP servers (`penpot`, `context7`, `web_search`) are **codemode-only**: call them from a codemode script via `searchTools`/`describeTool`, never invent a tool name.
-
-* **Subagents reach these MCP servers through codemode** (`high_level_overview`, `penpot_api_info`, `execute_code`, `export_shape`), so Penpot work is delegable; probe reachability before assuming otherwise.
-* **The token set lives at `library.local.tokens.sets[0]`** and `applyToken` resolves tokens **by name, not by id** — the active set and theme decide the actual token.
-
-* **`context7` for any library** (GTK4/PyGObject, NumPy/SciPy, OpenCV, Penpot, CI actions): resolve the id first, at most three calls per question, prefer it over recalling an API. For the Penpot Plugin API, **`penpot_api_info` wins** — it reads the installed version.
-* **`codegraph`** (`.codegraph/`, git-excluded) for cross-file or symbol questions: MCP tool or CLI (`callers`, `impact`, `node`, `sync`). If the tool is missing, check the CLI before falling back to `grep -rn`.
-* **Machine-scoped configuration** (MCP servers, credentials, paths) lives in Engram `scope: personal`, never in this file.
-
----
-
 ## 12. Durable Decisions & Known Pitfalls
-
 * **Kernel 5×5 (not 7×7)** for the Gaussian-derivative stage: user decision, measured as harmless and better under noise.
 * **Do not rename** `odin/` or move it out of `src/`: the layout `src/odin/` preserves the Python package.
-* D4 (`DerivGauss`): `sigma` flotante resuelto con `round(3*sigma)` (`.kiro/specs/kernel-separable/design.md`, D4 = resuelto). Código usa `round`, no `int`. No es deuda pendiente.
-* **Kiro tends to truncate or rewrite `AGENTS.md`:** review this file after any Kiro session.
-* **Never `jq -r … > file` without validating output:** a Gemini `null` once destroyed the `v0.1.0` release notes.
-* **Release notes** are generated by Gemini as Markdown; working models `gemini-3.5-flash-lite` / `gemini-flash-lite-latest` (`2.5-*` → 404, `3.6`–`3.8-flash` → 503), and the workflow fails before `gh release edit` if no model answers.
-* **`hypothesis` is installed via apt** (`python3-hypothesis`): the agent sandbox has no `sudo`.
-* **Verify what a subagent reports:** a worker once claimed "0 unbound literals" while board `04` still had 42 texts with no size binding.
-* **gentle-ai release assets use underscores** (`gentle-ai_<v>_linux_amd64.tar.gz`); the hyphenated variant returns a 9-byte error. Global `gentle-ai install` fails on the `pi` preflight — narrow it with `--agents <one mapped>`.
 
 ## 13. Labels y membresía del Gantt
 
@@ -293,3 +147,4 @@ Los labels de GitHub tienen semántica de proyecto, no son solo cosméticos:
 * **`diseño`**: trabajo de UI/UX y system design en Penpot (#58, boards, tokens).
 * **`rendimiento`**: deudas y mejoras de rendimiento del pipeline (etapa ①, 229 s/imagen).
 * Los labels estándar de GitHub (`bug`, `documentation`, `enhancement`, etc.) se usan sin semántica adicional.
+
