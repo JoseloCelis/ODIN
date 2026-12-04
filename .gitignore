@@ -60,6 +60,9 @@ odd/specs/*
 !odd/specs/*.py
 !odd/specs/.originales.sha256
 
+# Espejos generados de odd/prompts: la fuente de verdad vive en odd/prompts/
+docs/odd/prompts/
+
 # Configuracion local del hook de revision (Gentleman Guardian Angel)
 .gga
 
