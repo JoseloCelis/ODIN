@@ -282,3 +282,14 @@ MCP servers (`penpot`, `context7`, `web_search`) are **codemode-only**: call the
 * **`hypothesis` is installed via apt** (`python3-hypothesis`): the agent sandbox has no `sudo`.
 * **Verify what a subagent reports:** a worker once claimed "0 unbound literals" while board `04` still had 42 texts with no size binding.
 * **gentle-ai release assets use underscores** (`gentle-ai_<v>_linux_amd64.tar.gz`); the hyphenated variant returns a 9-byte error. Global `gentle-ai install` fails on the `pi` preflight — narrow it with `--agents <one mapped>`.
+
+## 13. Labels y membresía del Gantt
+
+Los labels de GitHub tienen semántica de proyecto, no son solo cosméticos:
+
+* **`plan`**: membresía del Gantt (Project v2 #4). Sin este label, el issue no aparece en el plan aunque esté abierto.
+* **`epica`**: raíces del roadmap (#97 migración, #140 diseño UI/UX).
+* **`migracion`**: port de CodigoMatlab al pipeline Python (etapa ①, Conv2D/DerivGauss, etc.).
+* **`diseño`**: trabajo de UI/UX y system design en Penpot (#58, boards, tokens).
+* **`rendimiento`**: deudas y mejoras de rendimiento del pipeline (etapa ①, 229 s/imagen).
+* Los labels estándar de GitHub (`bug`, `documentation`, `enhancement`, etc.) se usan sin semántica adicional.
