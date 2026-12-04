@@ -13,28 +13,32 @@ Construida en **Python 3.12+** con **GTK 4 + Libadwaita** (PyGObject) y acelerad
 
 ## Pipeline de procesamiento
 
-ODIN procesa imágenes mediante un pipeline que se bifurca en dos ramas según el tipo de característica a medir:
+ODIN procesa imágenes mediante un pipeline con **etapas compartidas hasta los bordes finales**, que luego se bifurca en dos ramas según la característica a medir:
 
-**Etapas compartidas (①-②):**
+**Etapas compartidas (①-⑥) hasta bordes finales (`DetectedEdges`):**
 | # | Etapa | Alias público | Rol |
 |---|-------|---------------|-----|
 | ① | `Preprocesamiento/models/deri_gauss.py` | `kernelSeparable` | Gradiente con kernel derivada-gaussiana separable |
 | ② | `Preprocesamiento/models/mag_fase.py` | `MagnitudGradiente` | Magnitud y dirección del gradiente |
+| ③ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` / `LinearInterpolation` | Supresión de no máximos (interpolación subpíxel) |
+| ④ | `Procesamiento/models/otsu_rosin.py` | `umbralRosinYOtsu` | Umbrales Otsu y Rosin |
+| ⑤ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` / `DobleThreshold` | Doble umbral (alto y bajo) |
+| ⑥ | `Procesamiento/models/edge_track_hyst.py` | `DoubleTh` | Histéresis → `DetectedEdges` (bordes finales) |
 
-**Rama de líneas (etapas ③-⑤):**
+Desde `DetectedEdges` el pipeline se bifurca en dos ramas independientes:
+
+**Rama de líneas (⑩-⑪):**
 | # | Etapa | Alias público | Rol |
 |---|-------|---------------|-----|
-| ③ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` | Supresión de no máximos (interpolación subpíxel) |
-| ④ | `Procesamiento/models/otsu_rosin.py` | `Otsu` | Umbrales Otsu y Rosin |
-| ⑤ | `Procesamiento/models/non_max_sup.py` | `NonMaxSup` | Doble umbral → histéresis → bordes finales |
+| ⑩ | `Procesamiento/models/hough_lineas.py` | `hough_lineas` | Hough de líneas: candidato de trazo recto |
+| ⑪ | `Ajustes/models/trazo_linea.py` | `medir_trazo` | Ancho y centro del trazo grueso |
 
-**Rama de círculos (etapas ⑥-⑨):**
+**Rama de círculos (⑦-⑨):**
 | # | Etapa | Alias público | Rol |
 |---|-------|---------------|-----|
-| ⑥ | `Procesamiento/models/edge_track_hyst.py` | `DoubleTh` | Histéresis → bordes finales |
-| ⑦ | `Procesamiento/models/hough_circles.py` | `aproxHough` | Centro aproximado del círculo (Hough) |
+| ⑦ | `Procesamiento/models/hough_circles.py` | `aproxHough` | Estimación de radio dominante y centro aproximado (Hough) |
 | ⑧ | `Ajustes/models/find_circle.py` | `circleFilter` | Filtrado de puntos en anillo ±10 px |
-| ⑨ | `Ajustes/models/circulo_simple.py` | `LSC` | Ajuste del círculo simple `(x, y, r)` |
+| ⑨ | `Ajustes/models/circulo_simple.py` | `LSC` | Ajuste del círculo simple `(x, y, r)` por mínimos cuadrados |
 
 Los algoritmos se consumen **exclusivamente** a través de los aliases públicos de cada dominio (`from odin.Preprocesamiento import kernelSeparable`); nunca importando los módulos directamente.
 
