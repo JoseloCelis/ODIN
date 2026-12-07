@@ -68,14 +68,21 @@ def test_prop_convr_y_convc_coinciden_con_oraculo(n: int, datos: st.DataObject) 
         )
     )
 
+    # ConvR y ConvC devuelven (1, n): el índice [0] es el vector completo ya
+    # convolucionado, no una celda suelta. El assert de forma lo deja explícito.
+    obtenido_r = ConvR(fila[None, :], gk, nk, n, 0)[0]
+    obtenido_c = ConvC(columna[:, None], gk, nk, n, 0)[0]
+    assert obtenido_r.shape == (n,)
+    assert obtenido_c.shape == (n,)
+
     np.testing.assert_allclose(
-        ConvR(fila[None, :], gk, nk, n, 0)[0, :],
+        obtenido_r,
         _oraculo_1d(fila, gk, nk, n),
         rtol=1e-12,
         atol=1e-12,
     )
     np.testing.assert_allclose(
-        ConvC(columna[:, None], gk, nk, n, 0)[0, :],
+        obtenido_c,
         _oraculo_1d(columna, gk, nk, n),
         rtol=1e-12,
         atol=1e-12,
