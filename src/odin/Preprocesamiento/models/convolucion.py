@@ -1,53 +1,78 @@
 """Convolución 1D separable por filas y columnas (etapa ①).
 
 Funciones puras sobre numpy.ndarray. Usado exclusivamente por DerivGauss.
+Vectorizadas por rendimiento (#148): shift-and-add sobre los 2nk+1 taps del
+kernel, sin bucles por píxel, sin scipy/cv2 y sin trucos de stride.
 """
 
 import numpy as np
 
 
 def Conv2D(g: np.ndarray, gkr: np.ndarray, gkc: np.ndarray, nk: int, nr: int, nc: int) -> np.ndarray:
-    h = np.zeros((nr, nc))
-    f = np.zeros((nr, nc))
-    for i in range(0, nr):
-        temp = ConvR(g, gkr, nk, nc, i)
-        h[i, :] = temp
-    for i in range(0, nc):
-        temp = ConvC(h, gkc, nk, nr, i)
-        f[:, i] = temp
+    """Convolución separable de `g`: primero filas con `gkr`, luego columnas con `gkc`.
+
+    Salida 'same' con padding de ceros. Devuelve un ndarray (nr, nc) float64
+    sin mutar `g`.
+    """
+    h = _misma_longitud(g[:nr, :nc], gkr, nk, nc, eje=1)
+    f = _misma_longitud(h, gkc, nk, nr, eje=0)
     return f
 
 
 def ConvR(f: np.ndarray, gk: np.ndarray, nk: int, n: int, ir: int) -> np.ndarray:
-    g = np.zeros((1, n))
-    for i in range(0, n):
-        s = 0
-        # Soporte inclusivo: j en [i-nk, i+nk] (range() en Python es exclusivo,
-        # por eso j1 lleva el +1; en MATLAB j0:j1 era inclusivo)
-        j0 = i - nk
-        if j0 < 0:
-            j0 = 0
-        j1 = i + nk + 1
-        if j1 > n:
-            j1 = n
-        for j in range(j0, j1):
-            s = s + f[ir, j] * gk[i - j + nk]
-        g[0, i] = s
-    return g
+    """Convolución 1D 'same' de la fila `ir` de `f` con el kernel `gk`.
+
+    El tap k del kernel pesa sobre el vecino desplazado (k - nk): el kernel
+    NO se invierte. Padding de ceros, salida de longitud `n` (recorte del
+    soporte a [0, n), igual que la implementación por bucles). Devuelve un
+    ndarray (1, n) float64 sin mutar `f`.
+    """
+    return _misma_longitud(f[ir:ir + 1, :], gk, nk, n, eje=1)
 
 
 def ConvC(f: np.ndarray, gk: np.ndarray, nk: int, n: int, ic: int) -> np.ndarray:
-    g = np.zeros((1, n))
-    for i in range(0, n):
-        s = 0
-        # Soporte inclusivo: j en [i-nk, i+nk] (ver nota en ConvR)
-        j0 = i - nk
-        if j0 < 0:
-            j0 = 0
-        j1 = i + nk + 1
-        if j1 > n:
-            j1 = n
-        for j in range(j0, j1):
-            s = s + f[j, ic] * gk[i - j + nk]
-        g[0, i] = s
-    return g
+    """Convolución 1D 'same' de la columna `ic` de `f` con el kernel `gk`.
+
+    Mismo criterio que ConvR (ver nota ahí). Devuelve un ndarray (1, n)
+    float64 sin mutar `f`.
+    """
+    return _misma_longitud(f[:, ic][None, :], gk, nk, n, eje=1)
+
+
+def _misma_longitud(fuente: np.ndarray, gk: np.ndarray, nk: int, n: int, eje: int) -> np.ndarray:
+    """Convolución 1D 'same' con padding de ceros a lo largo de `eje`.
+
+    Shift-and-add vectorizado: para cada uno de los 2nk+1 taps del kernel se
+    acumula `gk[k] * desplazar(fuente, nk - k)` por slicing con relleno de
+    ceros, en un array preasignado. No hay bucle por píxel ni copias de la
+    imagen completa, y `fuente` nunca se muta.
+
+    Los taps se recorren en orden descendente de k, es decir ascendente del
+    desplazamiento d = nk - k, que es exactamente el orden en que la
+    referencia por bucles suma los términos (j creciente): así la suma
+    flotante coincide bit a bit con la implementación original.
+    """
+    forma = list(fuente.shape)
+    forma[eje] = n
+    salida = np.zeros(forma, dtype=np.float64)
+
+    def recorte(inicio: int, fin: int) -> tuple[slice, ...]:
+        """Índice de slicing con `eje` fijo a [inicio, fin) y los demás libres."""
+        indice = [slice(None)] * fuente.ndim
+        indice[eje] = slice(inicio, fin)
+        return tuple(indice)
+
+    for k in range(2 * nk, -1, -1):
+        d = nk - k
+        if abs(d) >= n:
+            # Desplazamiento tan grande que su slice quedaría vacío o
+            # invertido (índice negivo); el padding de ceros no aporta nada.
+            continue
+        peso = gk[k]
+        if d >= 0:
+            # Vecino a la derecha: fuente[d:n] alimenta salida[0:n-d].
+            salida[recorte(0, n - d)] += peso * fuente[recorte(d, n)]
+        else:
+            # Vecino a la izquierda: fuente[0:n+d] alimenta salida[-d:n].
+            salida[recorte(-d, n)] += peso * fuente[recorte(0, n + d)]
+    return salida
