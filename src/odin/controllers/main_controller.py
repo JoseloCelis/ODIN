@@ -448,11 +448,11 @@ class OdinController:
                 f"{self.aproxHough.UMBRAL_AMBIGUEDAD:.2f}), así que no hay un "
                 "radio dominante. Declare el diámetro a mano si lo conoce.",
             )
-            GLib.idle_add(self._limpiar_diametro_detectado)
+            GLib.idle_add(self._actualizar_diametro_detectado, None)
             return False
 
         if origen == "automatico":
-            GLib.idle_add(self._mostrar_diametro_detectado, 2 * radio)
+            GLib.idle_add(self._actualizar_diametro_detectado, 2 * radio)
 
         xRecortada, yRecortada, _n, accumulador = (
             self.aproxHough.hough_circles_vectorizado(DetectedEdges, radio, 0.8)
@@ -711,25 +711,19 @@ class OdinController:
 
         return True
 
-    def _mostrar_diametro_detectado(self, diametro: float) -> bool:
-        """Corre en el hilo principal, vía GLib.idle_add."""
-        self.estado_diametro.registrar_detectado(diametro)
-        if not self.estado_diametro.es_manual:
-            self._escribir_campo_diametro(
-                self.estado_diametro.valor_visible()
-            )
-        self.main_window.row_diametro.set_subtitle(
-            self.estado_diametro.texto_estado()
-        )
-        return False
+    def _actualizar_diametro_detectado(self, diametro: float | None) -> bool:
+        """Actualiza el diámetro detectado en la UI.
 
-    def _limpiar_diametro_detectado(self) -> bool:
-        """Olvida el diámetro estimado: esta corrida no midió nada.
-
-        Corre en el hilo principal, vía GLib.idle_add. Sólo toca el valor del
-        barrido; un diámetro declarado por el operador no se descarta nunca.
+        Corre en el hilo principal, vía GLib.idle_add.
+        - diametro > 0: registra la nueva estimación del barrido.
+        - diametro is None o <= 0: olvida la estimación (corrida sin medir).
+        En ambos casos, si no es manual, escribe el valor visible y actualiza el subtitle.
         """
-        self.estado_diametro.olvidar_detectado()
+        if diametro is not None and diametro > 0:
+            self.estado_diametro.registrar_detectado(diametro)
+        else:
+            self.estado_diametro.olvidar_detectado()
+
         if not self.estado_diametro.es_manual:
             self._escribir_campo_diametro(
                 self.estado_diametro.valor_visible()
