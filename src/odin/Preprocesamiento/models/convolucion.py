@@ -22,8 +22,11 @@ def Conv2D(g: np.ndarray, gkr: np.ndarray, gkc: np.ndarray, nk: int, nr: int, nc
 def ConvR(f: np.ndarray, gk: np.ndarray, nk: int, n: int, ir: int) -> np.ndarray:
     """Convolución 1D 'same' de la fila `ir` de `f` con el kernel `gk`.
 
-    El tap k del kernel pesa sobre el vecino desplazado (k - nk): el kernel
-    NO se invierte. Padding de ceros, salida de longitud `n` (recorte del
+    Equivale a `np.convolve(fila, gk, mode='same')` con padding de ceros: el
+    tap k del kernel pesa sobre el vecino de índice `i + (nk - k)`, es decir
+    que los taps con k > nk pesan sobre el vecino izquierdo. Para un kernel
+    antisimétrico (`dgk`) invertir el kernel cambia el signo del resultado, así
+    que el gradiente apuntaría al revés. Salida de longitud `n` (recorte del
     soporte a [0, n), igual que la implementación por bucles). Devuelve un
     ndarray (1, n) float64 sin mutar `f`.
     """
@@ -66,7 +69,7 @@ def _misma_longitud(fuente: np.ndarray, gk: np.ndarray, nk: int, n: int, eje: in
         d = nk - k
         if abs(d) >= n:
             # Desplazamiento tan grande que su slice quedaría vacío o
-            # invertido (índice negivo); el padding de ceros no aporta nada.
+            # invertido (índice negativo); el padding de ceros no aporta nada.
             continue
         peso = gk[k]
         if d >= 0:
