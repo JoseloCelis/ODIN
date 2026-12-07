@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.6](https://github.com/JoseloCelis/ODIN/compare/v0.10.5...v0.10.6) (2026-12-07)
+
+
+### Performance Improvements
+
+* **preprocesamiento:** vectorizar la convolución separable de la etapa 1 ([d1993c0](https://github.com/JoseloCelis/ODIN/commit/d1993c0275ecf64551816c4be44ace6f1a3da909))
+* **preprocesamiento:** vectorizar la convolución separable de la etapa 1 ([b923ee3](https://github.com/JoseloCelis/ODIN/commit/b923ee3303e76a8b8a3580b59fe290d82591926f))
+
 ## [0.10.5](https://github.com/JoseloCelis/ODIN/compare/v0.10.4...v0.10.5) (2026-12-03)
 
 
