@@ -83,6 +83,7 @@ def configurar_registro(
         nivel = logging.INFO
 
     raiz = logging.getLogger()
+    nivel_final = nivel
     if not any(getattr(h, MARCA_HANDLER, False) for h in raiz.handlers):
         formato = logging.Formatter(FORMATO_REGISTRO)
 
@@ -106,12 +107,14 @@ def configurar_registro(
                 raiz.addHandler(fichero)
             except OSError as error:
                 # El registro nunca debe impedir el arranque de la aplicación.
-                raiz.setLevel(logging.WARNING)
+                # Degrada el nivel para el resto de la corrida: si ya no hay
+                # archivo, tampoco tiene sentido inundar de INFO la consola.
+                nivel_final = logging.WARNING
                 raiz.warning(
                     "no se pudo abrir el registro en %s: %s", ruta, error
                 )
 
-    raiz.setLevel(nivel)
+    raiz.setLevel(nivel_final)
     return raiz
 
 # Orden canónico de importación de la suite de preprocesamiento

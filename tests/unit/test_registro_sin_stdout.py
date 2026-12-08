@@ -224,3 +224,33 @@ def test_dos_arranques_no_duplican_handlers(monkeypatch, tmp_path):
         assert len(logging.getLogger().handlers) == 2
     finally:
         restaurar()
+
+
+def test_si_el_archivo_no_se_puede_abrir_degrada_sin_romper_el_arranque(monkeypatch, tmp_path):
+    """R3-002: la rama `except OSError` existe, se ejerce y degrada el nivel.
+
+    El registro nunca debe impedir el arranque: si `log/` no se puede crear, queda
+    sólo la consola y el nivel baja a WARNING en vez de inundar de INFO.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    ocupado = tmp_path / "no-es-un-directorio"
+    ocupado.write_text("archivo, no directorio", encoding="utf-8")
+    monkeypatch.setenv("ODIN_LOG_DIR", str(ocupado))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+
+        configurar_registro()  # no debe lanzar
+
+        raiz = logging.getLogger()
+        propios = [h for h in raiz.handlers if getattr(h, "_odin_registro", False)]
+        assert len(propios) == 1, "debe quedar sólo el handler de consola"
+        assert isinstance(propios[0], logging.StreamHandler)
+        assert propios[0].stream is sys.stderr
+        assert raiz.level == logging.WARNING
+    finally:
+        restaurar()
