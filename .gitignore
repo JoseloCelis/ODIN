@@ -74,3 +74,6 @@ MEMORY.md
 
 # Base de datos local de Engram (sesiones, memorias y prompts)
 .engram/
+
+# Registro de ejecución de la aplicación (log/odin.log y rotados)
+log/

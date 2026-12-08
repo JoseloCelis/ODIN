@@ -11,6 +11,7 @@ Reglas cubiertas:
 """
 
 import logging
+import sys
 from pathlib import Path
 
 import pytest
@@ -88,3 +89,168 @@ def test_la_ventana_registra_el_ajuste_sin_imprimir(capsys, caplog):
     assert ventana.sigma == 20
     mensajes = " ".join(registro.getMessage() for registro in caplog.records)
     assert "20.0" in mensajes
+
+
+def _conservar_registro_raiz():
+    """Devuelve el estado del registro raíz y una función para restaurarlo."""
+    raiz = logging.getLogger()
+    handlers = list(raiz.handlers)
+    nivel = raiz.level
+
+    def restaurar() -> None:
+        raiz.handlers[:] = handlers
+        raiz.setLevel(nivel)
+
+    return restaurar
+
+
+def test_el_registro_de_la_aplicacion_queda_configurado_en_info(monkeypatch, tmp_path):
+    """El registro configurado en el arranque: INFO por defecto, y llega.
+
+    Antes de este arreglo el raíz quedaba en WARNING sin handlers, así que todos
+    los `registro.info` del pipeline se descartaban en silencio: sólo se veía
+    `StartupLogger` por stderr.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    restaurar = _conservar_registro_raiz()
+    try:
+        monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+        logging.getLogger().handlers.clear()
+
+        configurar_registro()
+
+        raiz = logging.getLogger()
+        assert raiz.handlers, "el registro raíz quedó sin handlers"
+        assert raiz.level == logging.INFO
+
+        # El logger real del pipeline: `registro = getLogger(__name__)`.
+        registro = logging.getLogger("odin.controllers.main_controller")
+        assert registro.getEffectiveLevel() == logging.INFO
+        assert registro.isEnabledFor(logging.INFO)
+
+        salida = []
+        raiz.handlers[0].stream = type(" _Flujo", (), {"write": lambda _, t: salida.append(t), "flush": lambda _: None})()
+        registro.info("corrida medida")
+        assert "corrida medida" in "".join(salida)
+    finally:
+        restaurar()
+
+
+def test_el_registro_respeta_odin_log_level(monkeypatch, tmp_path):
+    """`ODIN_LOG_LEVEL` manda; un valor inválido no rompe el arranque."""
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    for valor, esperado in (("DEBUG", logging.DEBUG), ("WARNING", logging.WARNING), ("basura", logging.INFO)):
+        restaurar = _conservar_registro_raiz()
+        try:
+            logging.getLogger().handlers.clear()
+            monkeypatch.setenv("ODIN_LOG_LEVEL", valor)
+            configurar_registro()
+            assert logging.getLogger().level == esperado
+        finally:
+            restaurar()
+            monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+
+
+def test_el_registro_va_a_stderr_y_a_un_archivo_rotado(monkeypatch, tmp_path):
+    """Dos destinos: stderr (terminal) y `log/odin.log` rotado (escritorio).
+
+    Sin terminal, stderr no tiene lector: el archivo es la única forma de auditar
+    una corrida lanzada desde el escritorio.
+    """
+    from src.odin.bootstrap import (
+        NOMBRE_ARCHIVO_REGISTRO,
+        ROTACION_BYTES,
+        ROTACION_COPIAS,
+        configurar_registro,
+    )
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+
+        handlers = logging.getLogger().handlers
+        assert len(handlers) == 2
+        assert handlers[0].stream is sys.stderr
+        assert isinstance(handlers[1], logging.handlers.RotatingFileHandler)
+        assert handlers[1].maxBytes == ROTACION_BYTES
+        assert handlers[1].backupCount == ROTACION_COPIAS
+
+        logging.getLogger("odin.controllers.main_controller").info("medicion de img200")
+        for handler in handlers:
+            handler.flush()
+
+        archivo = tmp_path / NOMBRE_ARCHIVO_REGISTRO
+        assert archivo.is_file()
+        assert "medicion de img200" in archivo.read_text(encoding="utf-8")
+    finally:
+        restaurar()
+
+
+def test_el_archivo_de_registro_se_puede_desactivar(monkeypatch, tmp_path):
+    """`ODIN_LOG_FILE=0` deja sólo stderr: es lo que usan los tests."""
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.setenv("ODIN_LOG_FILE", "0")
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        assert len(logging.getLogger().handlers) == 1
+        assert not list(tmp_path.glob("**/*.log"))
+    finally:
+        restaurar()
+        monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+
+
+def test_dos_arranques_no_duplican_handlers(monkeypatch, tmp_path):
+    """Llamar dos veces no acumula handlers ni reabre el archivo."""
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        configurar_registro()
+        assert len(logging.getLogger().handlers) == 2
+    finally:
+        restaurar()
+
+
+def test_si_el_archivo_no_se_puede_abrir_degrada_sin_romper_el_arranque(monkeypatch, tmp_path):
+    """R3-002: la rama `except OSError` existe, se ejerce y degrada el nivel.
+
+    El registro nunca debe impedir el arranque: si `log/` no se puede crear, queda
+    sólo la consola y el nivel baja a WARNING en vez de inundar de INFO.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    ocupado = tmp_path / "no-es-un-directorio"
+    ocupado.write_text("archivo, no directorio", encoding="utf-8")
+    monkeypatch.setenv("ODIN_LOG_DIR", str(ocupado))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+
+        configurar_registro()  # no debe lanzar
+
+        raiz = logging.getLogger()
+        propios = [h for h in raiz.handlers if getattr(h, "_odin_registro", False)]
+        assert len(propios) == 1, "debe quedar sólo el handler de consola"
+        assert isinstance(propios[0], logging.StreamHandler)
+        assert propios[0].stream is sys.stderr
+        assert raiz.level == logging.WARNING
+    finally:
+        restaurar()

@@ -24,7 +24,13 @@ registro = logging.getLogger(__name__)
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk
 
 from odin.Procesamiento import Geometria
-from odin.bootstrap import run_bootstrap, DisplayValidator, StartupLogger, BootstrapResult
+from odin.bootstrap import (
+    BootstrapResult,
+    DisplayValidator,
+    StartupLogger,
+    configurar_registro,
+    run_bootstrap,
+)
 from odin.controllers.main_controller import OdinController
 from odin.controllers.plan_geometria import OPCIONES_GEOMETRIA
 from odin.views.interactive_viewer import VisualizadorInteractivo
@@ -608,6 +614,11 @@ def main(argv: list[str] | None = None) -> int:
     """
     if argv is None:
         argv = sys.argv
+
+    # Antes de cualquier otra cosa: sin esto el raíz queda en WARNING y todo
+    # `registro.info` del pipeline se descarta (ver configurar_registro).
+    configurar_registro()
+    registro.info("Arranque de ODIN")
 
     parser = argparse.ArgumentParser(
         description="ODIN — Detección de bordes y medición geométrica"
