@@ -29,7 +29,16 @@ def ConvR(f: np.ndarray, gk: np.ndarray, nk: int, n: int, ir: int) -> np.ndarray
     que el gradiente apuntaría al revés. Salida de longitud `n` (recorte del
     soporte a [0, n), igual que la implementación por bucles). Devuelve un
     ndarray (1, n) float64 sin mutar `f`.
+
+    `ir` debe estar en [0, f.shape[0]); fuera de rango lanza `IndexError` (una
+    fila de salida, nunca un array vacío ni indexación negativa silenciosa).
+    `ConvC` protege su contrato con el mismo error.
     """
+    filas = int(f.shape[0])
+    if not 0 <= ir < filas:
+        raise IndexError(
+            f"índice de fila fuera de rango: ir={ir}, filas={filas}"
+        )
     return _misma_longitud(f[ir:ir + 1, :], gk, nk, n, eje=1)
 
 

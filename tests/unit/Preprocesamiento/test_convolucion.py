@@ -173,3 +173,35 @@ def test_conv2d_no_modifica_la_entrada() -> None:
     copia = g.copy()
     Conv2D(g, _gauss(nk), _d_gauss(nk), nk, nr, nc)
     np.testing.assert_array_equal(g, copia)
+
+
+@pytest.mark.parametrize("ir", [0, 5])
+def test_convr_conserva_la_forma_de_una_fila_para_indices_validos(ir: int) -> None:
+    """S1: con `ir` en [0, nr) la salida es (1, n) y coincide con la referencia."""
+    nr, nc, nk = 6, 11, 2
+    f = _imagen(nr, nc)
+    gk = _gauss(nk)
+
+    salida = ConvR(f, gk, nk, nc, ir)
+
+    assert salida.shape == (1, nc)
+    assert np.allclose(salida, _convr_ref(f, gk, nk, nc, ir), rtol=RTOL, atol=ATOL)
+
+
+@pytest.mark.parametrize("ir", [-1, -6, 6, 99])
+def test_convr_rechaza_indices_de_fila_fuera_de_rango(ir: int) -> None:
+    """S2: `ir` fuera de [0, nr) falla con IndexError, nunca devuelve (0, n).
+
+    La implementación por bucles levantaba `IndexError` al leer `f[ir, j]`, y
+    `ConvC` sigue protegiendo su contrato con el mismo error: la fila y la
+    columna no pueden divergir.
+    """
+    nr, nc, nk = 6, 11, 2
+    f = _imagen(nr, nc)
+    gk = _gauss(nk)
+
+    with pytest.raises(IndexError):
+        ConvR(f, gk, nk, nc, ir)
+
+    with pytest.raises(IndexError):
+        ConvC(f, gk, nk, nr, nc)
