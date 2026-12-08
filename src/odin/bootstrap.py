@@ -7,6 +7,8 @@ validación de display y orquestación completa del bootstrap.
 import sys
 import os
 import time
+import logging
+import logging.handlers
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TextIO
@@ -23,6 +25,94 @@ NIVELES = ("INFO", "WARNING", "ERROR")
 LOG_FORMAT = "[ODIN] {fase} | {nivel} | {mensaje}\n"
 MAX_MSG_LEN = 500
 MAX_WARN_LEN = 200
+
+# Registro de la aplicación (distinto del arranque estructurado de StartupLogger).
+# Las trazas del pipeline van por `logging` hacia stderr, nunca a stdout: en una
+# app GTK, stdout no tiene lector (deuda 4, ver test_registro_sin_stdout.py).
+VARIABLE_NIVEL_REGISTRO = "ODIN_LOG_LEVEL"
+VARIABLE_DIR_REGISTRO = "ODIN_LOG_DIR"
+VARIABLE_ARCHIVO_REGISTRO = "ODIN_LOG_FILE"
+NIVEL_REGISTRO_DEFECTO = "INFO"
+DIR_REGISTRO_DEFECTO = "log"
+NOMBRE_ARCHIVO_REGISTRO = "odin.log"
+ROTACION_BYTES = 5 * 1024 * 1024
+ROTACION_COPIAS = 3
+FORMATO_REGISTRO = "%(asctime)s | %(levelname)s | %(name)s | %(message)s"
+# Sólo estos valores explícitos apagan el archivo; la variable ausente lo deja
+# encendido (ausente != cadena vacía).
+VALORES_APAGADO = ("0", "false", "no", "off")
+# Marca en los handlers propios: la idempotencia no depende de que el raíz esté
+# vacío, porque pytest y otras librerías añaden handlers ajenos.
+MARCA_HANDLER = "_odin_registro"
+
+
+def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
+    """Ruta del archivo de registro, o None si el archivo está desactivado."""
+    if archivo is not None:
+        return Path(archivo)
+    valor = os.environ.get(VARIABLE_ARCHIVO_REGISTRO, "1").strip().lower()
+    if valor in VALORES_APAGADO:
+        return None
+    directorio = os.environ.get(VARIABLE_DIR_REGISTRO, DIR_REGISTRO_DEFECTO)
+    # Relativa a la raíz del repo: bootstrap.py vive en <repo>/src/odin/.
+    base = Path(__file__).resolve().parents[2]
+    return base / directorio / NOMBRE_ARCHIVO_REGISTRO
+
+
+def configurar_registro(
+    stream: TextIO | None = None, archivo: str | Path | None = None
+) -> logging.Logger:
+    """Configura el registro raíz de la aplicación y lo devuelve.
+
+    Sin esta llamada el raíz queda en WARNING y sin handlers, así que todos los
+    `registro.info` del pipeline se descartan en silencio.
+
+    - Nivel: `ODIN_LOG_LEVEL` (INFO por defecto); un valor desconocido cae a INFO
+      en vez de romper el arranque.
+    - Destinos: stderr siempre (útil al lanzar desde terminal) y además un archivo
+      rotado en `log/odin.log` (útil al lanzar desde el escritorio, donde stderr
+      no tiene lector). Nunca stdout.
+    - `ODIN_LOG_DIR` mueve el directorio; `ODIN_LOG_FILE=0` desactiva el archivo.
+    - Idempotente: si el raíz ya tiene handlers, sólo ajusta el nivel.
+    """
+    nombre_nivel = os.environ.get(
+        VARIABLE_NIVEL_REGISTRO, NIVEL_REGISTRO_DEFECTO
+    ).upper()
+    nivel = logging.getLevelNamesMapping().get(nombre_nivel)
+    if not isinstance(nivel, int):
+        nivel = logging.INFO
+
+    raiz = logging.getLogger()
+    if not any(getattr(h, MARCA_HANDLER, False) for h in raiz.handlers):
+        formato = logging.Formatter(FORMATO_REGISTRO)
+
+        consola = logging.StreamHandler(stream or sys.stderr)
+        consola.setFormatter(formato)
+        setattr(consola, MARCA_HANDLER, True)
+        raiz.addHandler(consola)
+
+        ruta = _ruta_archivo_registro(archivo)
+        if ruta is not None:
+            try:
+                ruta.parent.mkdir(parents=True, exist_ok=True)
+                fichero = logging.handlers.RotatingFileHandler(
+                    ruta,
+                    maxBytes=ROTACION_BYTES,
+                    backupCount=ROTACION_COPIAS,
+                    encoding="utf-8",
+                )
+                fichero.setFormatter(formato)
+                setattr(fichero, MARCA_HANDLER, True)
+                raiz.addHandler(fichero)
+            except OSError as error:
+                # El registro nunca debe impedir el arranque de la aplicación.
+                raiz.setLevel(logging.WARNING)
+                raiz.warning(
+                    "no se pudo abrir el registro en %s: %s", ruta, error
+                )
+
+    raiz.setLevel(nivel)
+    return raiz
 
 # Orden canónico de importación de la suite de preprocesamiento
 # Tuplas: (alias público, ruta completa del módulo en odin/)
