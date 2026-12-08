@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.7](https://github.com/JoseloCelis/ODIN/compare/v0.10.6...v0.10.7) (2026-12-08)
+
+
+### Bug Fixes
+
+* **preprocesamiento:** rechazar índices de fila fuera de rango en ConvR ([2b38e67](https://github.com/JoseloCelis/ODIN/commit/2b38e6793f925b559063ec095384e6efbb324ef9))
+* **preprocesamiento:** rechazar índices de fila fuera de rango en ConvR ([fe3d593](https://github.com/JoseloCelis/ODIN/commit/fe3d5933c09d47d2b367aeb5baab28ad92c8dc39)), closes [#157](https://github.com/JoseloCelis/ODIN/issues/157)
+
 ## [0.10.6](https://github.com/JoseloCelis/ODIN/compare/v0.10.5...v0.10.6) (2026-12-07)
 
 
