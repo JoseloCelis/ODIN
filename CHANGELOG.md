@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.11.0](https://github.com/JoseloCelis/ODIN/compare/v0.10.7...v0.11.0) (2026-12-08)
+
+
+### Features
+
+* **registro:** configurar logging al arrancar y escribir log rotado en log/ ([c54d42b](https://github.com/JoseloCelis/ODIN/commit/c54d42b2bf8756e9125a23b027dba22bb11de4cc))
+* **registro:** configurar logging al arrancar y escribir log rotado en log/ ([ace24a1](https://github.com/JoseloCelis/ODIN/commit/ace24a1a57688d5e3b26bfca030a9d366aacc6f9))
+
+
+### Bug Fixes
+
+* **registro:** degradar el nivel cuando el archivo de log no se puede abrir ([7b3a123](https://github.com/JoseloCelis/ODIN/commit/7b3a123fd09ce06332dc589a64fbfe0ad24c0b7b))
+
 ## [0.10.7](https://github.com/JoseloCelis/ODIN/compare/v0.10.6...v0.10.7) (2026-12-08)
 
 
