@@ -258,7 +258,7 @@ def test_si_el_archivo_no_se_puede_abrir_degrada_sin_romper_el_arranque(monkeypa
 
 
 def test_el_destino_del_registro_no_es_configurable(monkeypatch, tmp_path):
-    """R2-002: el contrato «nunca stdout» no puede depender del llamador.
+    """El contrato «nunca stdout» no puede depender del llamador.
 
     Mientras `stream` exista, cualquier llamador puede pasar `sys.stdout` y
     romper el contrato del módulo: en una app GTK stdout no tiene lector.
@@ -285,7 +285,7 @@ def test_el_destino_del_registro_no_es_configurable(monkeypatch, tmp_path):
 
 
 def test_un_archivo_que_falla_se_reintenta_en_el_siguiente_arranque(monkeypatch, tmp_path):
-    """R2-003: un fallo al abrir el archivo no debe cerrar la configuración.
+    """Un fallo al abrir el archivo no debe cerrar la configuración.
 
     La marca se ponía antes de abrir el archivo: el `OSError` dejaba consola
     marcada y nivel WARNING, y el siguiente arranque no reintentaba aunque el
@@ -313,8 +313,36 @@ def test_un_archivo_que_falla_se_reintenta_en_el_siguiente_arranque(monkeypatch,
 
         propios = [h for h in raiz.handlers if getattr(h, "_odin_registro", False)]
         assert len(propios) == 2, "consola + archivo, sin duplicar la consola"
-        assert any(getattr(h, "_odin_registro_archivo", False) for h in propios)
+        assert any(
+            getattr(h, "_odin_registro_destino", None) == "archivo"
+            for h in propios
+        )
         assert raiz.level == logging.INFO
         assert (tmp_path / "log" / "odin.log").exists()
+    finally:
+        restaurar()
+
+
+def test_cada_handler_propio_declara_su_destino(monkeypatch, tmp_path):
+    """El destino se declara en el handler, no se deduce de las marcas.
+
+    Deducir «consola» de «tiene marca propia y no marca de archivo» obliga a
+    recordar esa combinación al mantener los handlers: declarar el destino deja
+    la intención legible y equivocarse más difícil.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        propios = [
+            h for h in logging.getLogger().handlers
+            if getattr(h, "_odin_registro", False)
+        ]
+        destinos = sorted(getattr(h, "_odin_registro_destino", "") for h in propios)
+        assert destinos == ["archivo", "consola"]
     finally:
         restaurar()
