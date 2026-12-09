@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.2](https://github.com/JoseloCelis/ODIN/compare/v0.11.1...v0.11.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **registro:** cerrar la deuda R2 de la revision de logging ([75a0d7d](https://github.com/JoseloCelis/ODIN/commit/75a0d7d8adaea19c7c3f0b5779e4e8bc8c20311e))
+* **registro:** cerrar la deuda R2 de la revisión de logging ([63adff4](https://github.com/JoseloCelis/ODIN/commit/63adff4aa078fafa9c7a4c5a41ca36d36648d1b1))
+
 ## [0.11.1](https://github.com/JoseloCelis/ODIN/compare/v0.11.0...v0.11.1) (2026-12-09)
 
 
