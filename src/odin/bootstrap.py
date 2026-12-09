@@ -89,10 +89,11 @@ def configurar_registro(archivo: str | Path | None = None) -> logging.Logger:
       contrato no depende del llamador. `archivo` sólo decide el destino del
       archivo; `None` deja que lo resuelvan `ODIN_LOG_DIR` y `ODIN_LOG_FILE`.
     - `ODIN_LOG_DIR` mueve el directorio; `ODIN_LOG_FILE=0` desactiva el archivo.
-    - Idempotente por marca propia (`MARCA_HANDLER`): sólo cuentan los handlers de
-      ODIN, porque pytest y otras librerías añaden los suyos. Una segunda llamada
-      no duplica la consola ni el archivo; si un intento anterior no pudo abrir el
-      archivo, el siguiente lo reintenta y recupera el nivel pedido.
+    - Idempotente en dos pasos: `MARCA_HANDLER` identifica los handlers de ODIN
+      (pytest y otras librerías añaden los suyos) y `MARCA_DESTINO` decide cuál de
+      los dos ya existe (`consola` o `archivo`). Una segunda llamada no duplica
+      ninguno; si un intento anterior no pudo abrir el archivo, el siguiente lo
+      reintenta y recupera el nivel pedido.
     """
     nombre_nivel = os.environ.get(
         VARIABLE_NIVEL_REGISTRO, NIVEL_REGISTRO_DEFECTO
