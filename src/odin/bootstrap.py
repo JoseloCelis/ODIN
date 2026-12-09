@@ -44,6 +44,12 @@ VALORES_APAGADO = ("0", "false", "no", "off")
 # Marca en los handlers propios: la idempotencia no depende de que el raíz esté
 # vacío, porque pytest y otras librerías añaden handlers ajenos.
 MARCA_HANDLER = "_odin_registro"
+# Destino declarado en cada handler propio. Se guarda explícito en vez de deducirlo
+# de la combinación de marcas: quien mantenga los handlers lee la intención sin
+# tener que recordar qué combinación significa «consola» y cuál «archivo».
+MARCA_DESTINO = "_odin_registro_destino"
+DESTINO_CONSOLA = "consola"
+DESTINO_ARCHIVO = "archivo"
 
 
 def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
@@ -59,9 +65,17 @@ def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
     return base / directorio / NOMBRE_ARCHIVO_REGISTRO
 
 
-def configurar_registro(
-    stream: TextIO | None = None, archivo: str | Path | None = None
-) -> logging.Logger:
+def _es_handler_consola(handler: logging.Handler) -> bool:
+    """True si el handler es la consola propia de ODIN (destino declarado)."""
+    return getattr(handler, MARCA_DESTINO, None) == DESTINO_CONSOLA
+
+
+def _es_handler_archivo(handler: logging.Handler) -> bool:
+    """True si el handler es el archivo propio de ODIN (destino declarado)."""
+    return getattr(handler, MARCA_DESTINO, None) == DESTINO_ARCHIVO
+
+
+def configurar_registro(archivo: str | Path | None = None) -> logging.Logger:
     """Configura el registro raíz de la aplicación y lo devuelve.
 
     Sin esta llamada el raíz queda en WARNING y sin handlers, así que todos los
@@ -71,9 +85,15 @@ def configurar_registro(
       en vez de romper el arranque.
     - Destinos: stderr siempre (útil al lanzar desde terminal) y además un archivo
       rotado en `log/odin.log` (útil al lanzar desde el escritorio, donde stderr
-      no tiene lector). Nunca stdout.
+      no tiene lector). Nunca stdout: la consola no es configurable, así que ese
+      contrato no depende del llamador. `archivo` sólo decide el destino del
+      archivo; `None` deja que lo resuelvan `ODIN_LOG_DIR` y `ODIN_LOG_FILE`.
     - `ODIN_LOG_DIR` mueve el directorio; `ODIN_LOG_FILE=0` desactiva el archivo.
-    - Idempotente: si el raíz ya tiene handlers, sólo ajusta el nivel.
+    - Idempotente en dos pasos: `MARCA_HANDLER` identifica los handlers de ODIN
+      (pytest y otras librerías añaden los suyos) y `MARCA_DESTINO` decide cuál de
+      los dos ya existe (`consola` o `archivo`). Una segunda llamada no duplica
+      ninguno; si un intento anterior no pudo abrir el archivo, el siguiente lo
+      reintenta y recupera el nivel pedido.
     """
     nombre_nivel = os.environ.get(
         VARIABLE_NIVEL_REGISTRO, NIVEL_REGISTRO_DEFECTO
@@ -84,35 +104,42 @@ def configurar_registro(
 
     raiz = logging.getLogger()
     nivel_final = nivel
-    if not any(getattr(h, MARCA_HANDLER, False) for h in raiz.handlers):
-        formato = logging.Formatter(FORMATO_REGISTRO)
+    formato = logging.Formatter(FORMATO_REGISTRO)
 
-        consola = logging.StreamHandler(stream or sys.stderr)
+    # Consola y archivo se marcan por separado con su destino declarado: un fallo
+    # al abrir el archivo no puede dejar la configuración marcada como completa.
+    if not any(_es_handler_consola(handler) for handler in raiz.handlers):
+        consola = logging.StreamHandler(sys.stderr)
         consola.setFormatter(formato)
         setattr(consola, MARCA_HANDLER, True)
+        setattr(consola, MARCA_DESTINO, DESTINO_CONSOLA)
         raiz.addHandler(consola)
 
-        ruta = _ruta_archivo_registro(archivo)
-        if ruta is not None:
-            try:
-                ruta.parent.mkdir(parents=True, exist_ok=True)
-                fichero = logging.handlers.RotatingFileHandler(
-                    ruta,
-                    maxBytes=ROTACION_BYTES,
-                    backupCount=ROTACION_COPIAS,
-                    encoding="utf-8",
-                )
-                fichero.setFormatter(formato)
-                setattr(fichero, MARCA_HANDLER, True)
-                raiz.addHandler(fichero)
-            except OSError as error:
-                # El registro nunca debe impedir el arranque de la aplicación.
-                # Degrada el nivel para el resto de la corrida: si ya no hay
-                # archivo, tampoco tiene sentido inundar de INFO la consola.
-                nivel_final = logging.WARNING
-                raiz.warning(
-                    "no se pudo abrir el registro en %s: %s", ruta, error
-                )
+    ruta = _ruta_archivo_registro(archivo)
+    if ruta is not None and not any(
+        _es_handler_archivo(handler) for handler in raiz.handlers
+    ):
+        try:
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            fichero = logging.handlers.RotatingFileHandler(
+                ruta,
+                maxBytes=ROTACION_BYTES,
+                backupCount=ROTACION_COPIAS,
+                encoding="utf-8",
+            )
+            fichero.setFormatter(formato)
+            setattr(fichero, MARCA_HANDLER, True)
+            setattr(fichero, MARCA_DESTINO, DESTINO_ARCHIVO)
+            raiz.addHandler(fichero)
+        except OSError as error:
+            # El registro nunca debe impedir el arranque de la aplicación.
+            # Queda sólo la consola y el nivel baja a WARNING: sin archivo,
+            # tampoco tiene sentido inundar de INFO la consola. Sin handler de
+            # archivo declarado, el siguiente arranque lo reintenta.
+            nivel_final = logging.WARNING
+            raiz.warning(
+                "no se pudo abrir el registro en %s: %s", ruta, error
+            )
 
     raiz.setLevel(nivel_final)
     return raiz
@@ -165,7 +192,14 @@ class BootstrapResult:
 
 
 class StartupLogger:
-    """Logger de arranque con formato canónico y fallback a stderr."""
+    """Traza de arranque con formato canónico, a stdout por defecto.
+
+    No confundir con el registro de la aplicación (`configurar_registro`), que va
+    siempre por stderr: esta traza es **salida de CLI** (`python3 main.py
+    --version` muestra las fases al usuario) y por eso su destino por defecto es
+    stdout. Al lanzar la GUI desde el escritorio esa salida no tiene lector, y
+    quien necesite auditoría tiene el archivo `log/odin.log`.
+    """
 
     def __init__(self, stream: TextIO | None = None) -> None:
         self.stream = stream or sys.stdout

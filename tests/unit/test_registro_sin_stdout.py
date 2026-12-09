@@ -10,6 +10,7 @@ Reglas cubiertas:
 - la ventana principal registra el valor del ajuste y no lo imprime.
 """
 
+import inspect
 import logging
 import sys
 from pathlib import Path
@@ -254,3 +255,111 @@ def test_si_el_archivo_no_se_puede_abrir_degrada_sin_romper_el_arranque(monkeypa
         assert raiz.level == logging.WARNING
     finally:
         restaurar()
+
+
+def test_el_destino_del_registro_no_es_configurable(monkeypatch, tmp_path):
+    """El contrato «nunca stdout» no puede depender del llamador.
+
+    Mientras `stream` exista, cualquier llamador puede pasar `sys.stdout` y
+    romper el contrato del módulo: en una app GTK stdout no tiene lector.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    assert "stream" not in inspect.signature(configurar_registro).parameters
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.setenv("ODIN_LOG_FILE", "0")
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        propios = [
+            h for h in logging.getLogger().handlers
+            if getattr(h, "_odin_registro", False)
+        ]
+        assert len(propios) == 1
+        assert propios[0].stream is sys.stderr
+    finally:
+        restaurar()
+        monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+
+
+def test_un_archivo_que_falla_se_reintenta_en_el_siguiente_arranque(monkeypatch, tmp_path):
+    """Un fallo al abrir el archivo no debe cerrar la configuración.
+
+    La marca se ponía antes de abrir el archivo: el `OSError` dejaba consola
+    marcada y nivel WARNING, y el siguiente arranque no reintentaba aunque el
+    directorio ya fuera escribible.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    ocupado = tmp_path / "no-es-un-directorio"
+    ocupado.write_text("archivo, no directorio", encoding="utf-8")
+    monkeypatch.setenv("ODIN_LOG_DIR", str(ocupado))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        raiz = logging.getLogger()
+        assert raiz.level == logging.WARNING
+        assert len(raiz.handlers) == 1
+
+        # El entorno se arregla: el siguiente arranque debe completar el archivo.
+        monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path / "log"))
+        configurar_registro()
+
+        propios = [h for h in raiz.handlers if getattr(h, "_odin_registro", False)]
+        assert len(propios) == 2, "consola + archivo, sin duplicar la consola"
+        assert any(
+            getattr(h, "_odin_registro_destino", None) == "archivo"
+            for h in propios
+        )
+        assert raiz.level == logging.INFO
+        assert (tmp_path / "log" / "odin.log").exists()
+    finally:
+        restaurar()
+
+
+def test_cada_handler_propio_declara_su_destino(monkeypatch, tmp_path):
+    """El destino se declara en el handler, no se deduce de las marcas.
+
+    Deducir «consola» de «tiene marca propia y no marca de archivo» obliga a
+    recordar esa combinación al mantener los handlers: declarar el destino deja
+    la intención legible y equivocarse más difícil.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        propios = [
+            h for h in logging.getLogger().handlers
+            if getattr(h, "_odin_registro", False)
+        ]
+        destinos = sorted(getattr(h, "_odin_registro_destino", "") for h in propios)
+        assert destinos == ["archivo", "consola"]
+    finally:
+        restaurar()
+
+
+def test_la_traza_de_arranque_es_salida_de_cli_y_va_por_stdout(capsys):
+    """Excepción documentada a la regla: la traza de arranque no es el registro.
+
+    `configurar_registro` garantiza stderr para el registro de la aplicación; la
+    traza de fases de `StartupLogger` es salida de CLI (`main.py --version`) y su
+    destino por defecto es stdout. El test fija esa decisión: cambiarla debe ser
+    deliberado, no un efecto colateral de «arreglar» el otro flujo.
+    """
+    from src.odin.bootstrap import StartupLogger
+
+    StartupLogger().log("ENV_PROBE", "INFO", "traza de arranque")
+
+    capturado = capsys.readouterr()
+    assert "traza de arranque" in capturado.out
+    assert capturado.err == ""
