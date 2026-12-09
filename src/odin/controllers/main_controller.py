@@ -232,6 +232,16 @@ class OdinController:
                 # para esta, el ítem de export queda insensible (S10).
                 self._olvidar_medicion()
                 self.main_window._actualizar_export_sensible()
+                # La geometría no se pega entre imágenes: cada archivo se abre
+                # en «Automático» a menos que el operador elija otra para esta
+                # toma. Sin esto, una «recta» fijada en una toma de líneas
+                # mediría `img200.bmp` (círculos) como recta en silencio.
+                self.geometria_seleccionada = None
+                registro.info(
+                    "geometria_seleccionada resetada a Automático al abrir %s",
+                    file.get_path(),
+                )
+                self.main_window._reset_selecto_geometria()
                 is_error, message, self.image_loaded = self.handle.load_GrayImage(
                     self, self.ruta_imagen
                 )
