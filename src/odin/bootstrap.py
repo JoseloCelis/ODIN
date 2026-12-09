@@ -191,7 +191,14 @@ class BootstrapResult:
 
 
 class StartupLogger:
-    """Logger de arranque con formato canónico y fallback a stderr."""
+    """Traza de arranque con formato canónico, a stdout por defecto.
+
+    No confundir con el registro de la aplicación (`configurar_registro`), que va
+    siempre por stderr: esta traza es **salida de CLI** (`python3 main.py
+    --version` muestra las fases al usuario) y por eso su destino por defecto es
+    stdout. Al lanzar la GUI desde el escritorio esa salida no tiene lector, y
+    quien necesite auditoría tiene el archivo `log/odin.log`.
+    """
 
     def __init__(self, stream: TextIO | None = None) -> None:
         self.stream = stream or sys.stdout

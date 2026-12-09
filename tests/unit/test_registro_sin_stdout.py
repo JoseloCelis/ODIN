@@ -346,3 +346,20 @@ def test_cada_handler_propio_declara_su_destino(monkeypatch, tmp_path):
         assert destinos == ["archivo", "consola"]
     finally:
         restaurar()
+
+
+def test_la_traza_de_arranque_es_salida_de_cli_y_va_por_stdout(capsys):
+    """Excepción documentada a la regla: la traza de arranque no es el registro.
+
+    `configurar_registro` garantiza stderr para el registro de la aplicación; la
+    traza de fases de `StartupLogger` es salida de CLI (`main.py --version`) y su
+    destino por defecto es stdout. El test fija esa decisión: cambiarla debe ser
+    deliberado, no un efecto colateral de «arreglar» el otro flujo.
+    """
+    from src.odin.bootstrap import StartupLogger
+
+    StartupLogger().log("ENV_PROBE", "INFO", "traza de arranque")
+
+    capturado = capsys.readouterr()
+    assert "traza de arranque" in capturado.out
+    assert capturado.err == ""
