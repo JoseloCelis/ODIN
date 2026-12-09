@@ -104,7 +104,7 @@ Every patch or PR generated or audited by `opecode`, `agy`, or `harness pi` **MU
 * **`origin` is a two-headed remote — never use it by name.** `remote.origin.url` points to **Azure** (fetch) while `remote.origin.pushurl` points to **GitHub** (push): `git fetch origin` reads the Azure mirror and `git push origin` writes to GitHub, so a branch can look updated locally while the PR still shows the old commit (and the reverse). Always name the remote explicitly: `github` for anything the PR or CI must see, `azure` only to inspect the mirror. A tracking ref never moves without a fetch: a stale `origin/main`/`azure/main` fabricates phantom diffs — and phantom review candidates — so fetch before trusting one.
 * **Single instruction file:** the only valid `AGENTS.md` is the one in the repo root. A copy in a parent directory is a superseded template (moved to `~/proyectos/AGENTS.md.stale` on 2026-11-28) and must be ignored, never edited or followed.
 * **Memory:** Engram = primary source; `MEMORY.md` = concise ledger of *current* state (~50 lines max), rewritten not appended. Conflict → ask user.
-* **Doc size:** `AGENTS.md` 250–400 lines (hard cap 400), `MEMORY.md` ≤50 lines; when a section grows, compact instead of appending.
+* **Doc size:** `AGENTS.md` 100–200 lines (hard cap 200), `MEMORY.md` ≤50 lines; when a section grows, compact instead of appending.
 * **Sensitive Data:** Never store keys, tokens, or personal info.
 * **Core Dumps:** `core.*` files must not be committed; add to `.gitignore` or delete.
 
