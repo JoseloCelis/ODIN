@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.11.1](https://github.com/JoseloCelis/ODIN/compare/v0.11.0...v0.11.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **histeresis:** reducir el kernel de dilatación de 5×5 a 3×3 ([e123431](https://github.com/JoseloCelis/ODIN/commit/e12343186fe2e75e24388490b6f42417bd506ba5))
+* **histeresis:** reducir el kernel de dilatacion de 5x5 a 3x3 ([0a33378](https://github.com/JoseloCelis/ODIN/commit/0a33378de87c2cf2a7a0808f5f992f240e9a4574))
+
 ## [0.11.0](https://github.com/JoseloCelis/ODIN/compare/v0.10.7...v0.11.0) (2026-12-08)
 
 
