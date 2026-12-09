@@ -6,8 +6,8 @@ devuelve una imagen uint8 en {0, 255} con la misma forma.
 
 Contrato (spec edge-track-hyst):
   - Bordes fuertes se conservan siempre.
-  - Un débil se conserva si está a distancia Chebyshev <= 2 de un fuerte
-    (dilatación 5x5, radio Chebyshev <= 2).
+  - Un débil se conserva si está a distancia Chebyshev <= 1 de un fuerte
+    (dilatación 3x3, kernel Chebyshev <= 1).
   - Una isla débil 8-conexa se conserva entera si toca la zona dilatada de
     un fuerte; entera si no.
   - Islas separadas por huecos no se unen.
@@ -55,9 +55,10 @@ def EdgeTrack_Hyst(strong: np.ndarray, weaks: np.ndarray) -> np.ndarray:
     output = np.zeros_like(strong, dtype=np.uint8)
 
     # 2. Dilatación de bordes fuertes (simula el vecindario)
-    # Nota: cv2.dilate requiere uint8. El kernel de 5x5 alcanza distancia
-    # Chebyshev <= 2 (spec edge-track-hyst, R3).
-    dilation_kernel = np.ones((5, 5), dtype=np.uint8)
+    # Nota: cv2.dilate requiere uint8. El kernel de 3x3 alcanza distancia
+    # Chebyshev <= 1 (decisión del usuario 2026-12-08, evidencia: solapamiento
+    # 3x3/5x5 es 97.8-100% y subconjunto geométrico idéntico).
+    dilation_kernel = np.ones((3, 3), dtype=np.uint8)
     strong_dilated = cv2.dilate(strong_mask.astype(np.uint8), dilation_kernel).astype(bool)
 
     # 3. Análisis de componentes conexas con OpenCV en 32 BITS (Evita el crash de bits)

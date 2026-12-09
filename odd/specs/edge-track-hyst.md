@@ -49,20 +49,15 @@
 >
 > #### Acceptance Criteria
 >
-> 1. A weak pixel SHALL conservarse si está a **distancia Chebyshev ≤ 2** de un
->    fuerte (dilatación con kernel 5×5).
-> 2. Evidencia vinculante: horizontal `d=1,2` conservado, `d=3,4,5` descartado;
->    diagonal `d=1,2` conservado, `d=3` descartado.
-> 3. **Enmienda de contrato (decisión del usuario)**: el valor anterior era
->    Chebyshev ≤ 3 (kernel 7×7). Se reduce a 5×5 porque el 7×7 se juzgó
->    exagerado para el hueco real entre núcleo y cola del borde. Medición que
->    respalda el cambio: sobre `img100.bmp` real, 3×3, 5×5 y 7×7 producen los
->    mismos 10 028 bordes (0 px de diferencia), y en imágenes sintéticas con
->    ruido, 5×5 es indistinguible de 3×3 mientras 7×7 agrega entre 45 y 380
->    píxeles espurios con σ ≥ 0.10. El 5×5 conserva el comportamiento útil y
->    recorta el alcance innecesario.
+> 1. A weak pixel SHALL conservarse si está a **distancia Chebyshev ≤ 1** de un
+>    fuerte (dilatación con kernel 3×3).
+> 2. Evidencia vinculante: horizontal `d=1` conservado, `d=2,3,4,5` descartado;
+>    diagonal `d=1` conservado, `d=2,3` descartado.
+> 3. **Enmienda de contrato (decisión del usuario 2026-12-08)**: el kernel 3×3
+>    (Chebyshev ≤ 1) es suficiente porque el solapamiento con 5×5 es 97.8-100% y
+>    el subconjunto geométrico es idéntico; el radio 2 se juzgó excesivo.
 
-El kernel `np.ones((5, 5))` de `:60` dilata con Chebyshev ≤ 2; tests `:39,50`.
+El kernel `np.ones((3, 3))` de `:60-61` dilata con Chebyshev ≤ 1; tests `:39,50`.
 
 ### R4 — Isla débil se conserva completa o se descarta completa
 
@@ -152,7 +147,7 @@ El módulo no imprime; el resumen de una línea está en `main_controller.py:227
 
 ## Divergencias
 
-- **R5.2** — El spec afirma que con un fuerte en (20,20) sobrevive el débil en (20,23); el código dilata con kernel 5×5 (Chebyshev ≤ 2), por lo que (20,23) queda a distancia 3 y no sobrevive (verificado ejecutando `EdgeTrack_Hyst`: salida 0 en (20,23) y (20,26)). El ejemplo quedó del contrato anterior 7×7. · `src/odin/Procesamiento/models/edge_track_hyst.py:60-61`
+- **R5.2** — El spec afirma que con un fuerte en (20,20) sobrevive el débil en (20,23); el código dilata con kernel 3×3 (Chebyshev ≤ 1), por lo que (20,23) queda a distancia 3 y no sobrevive (verificado ejecutando `EdgeTrack_Hyst`: salida 0 en (20,23) y (20,26)). El ejemplo quedó del contrato anterior 7×7. · `src/odin/Procesamiento/models/edge_track_hyst.py:60-61`
 - **R6.1** — El criterio afirma «(NO CUMPLE hoy: `ValueError: zero-size array to reduction operation maximum`)»; el código resuelve el caso vacío con una guarda temprana y devuelve un arreglo vacío `uint8` sin excepción. · `src/odin/Procesamiento/models/edge_track_hyst.py:40-41`
 
 ## Pendientes

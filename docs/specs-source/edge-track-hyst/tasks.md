@@ -52,9 +52,15 @@
 - [x] Import smoke (`python3 -c "import odin.main"`).
 - [x] `MEMORY.md` actualizado y commit.
 
-## Tarea 5: Enmienda de contrato 7×7 → 5×5 — hecha
+## Tarea 5: Enmienda de contrato — kernel 3×3
 
-- [x] R3 enmendado (Chebyshev ≤ 3 → ≤ 2) con la justificación medida.
-- [x] Tests de radio actualizados **antes** de tocar el kernel (2 sí / 3 no).
-- [x] `np.ones((7, 7))` → `np.ones((5, 5))` en `DThEdgeTrackHyst.py`.
+- [x] R3 enmendado (Chebyshev ≤ 2 → ≤ 1) con la justificación medida.
+- [x] Tests de radio actualizados **antes** de tocar el kernel (1 sí / 2 no).
+- [x] `np.ones((5, 5))` → `np.ones((3, 3))` en `edge_track_hyst.py:60-61`.
+- [x] Comentarios actualizados con evidencia: solapamiento 3×3/5×5 97.8-100%.
 - [x] Suite completa verde tras el cambio.
+
+## Tarea 6: Cierre
+
+- [ ] Suite completa verde: `python3 -m pytest tests -q`.
+- [ ] Import smoke (`python3 -c "import odin.main"`).
