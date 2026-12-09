@@ -10,6 +10,7 @@ Reglas cubiertas:
 - la ventana principal registra el valor del ajuste y no lo imprime.
 """
 
+import inspect
 import logging
 import sys
 from pathlib import Path
@@ -252,5 +253,68 @@ def test_si_el_archivo_no_se_puede_abrir_degrada_sin_romper_el_arranque(monkeypa
         assert isinstance(propios[0], logging.StreamHandler)
         assert propios[0].stream is sys.stderr
         assert raiz.level == logging.WARNING
+    finally:
+        restaurar()
+
+
+def test_el_destino_del_registro_no_es_configurable(monkeypatch, tmp_path):
+    """R2-002: el contrato «nunca stdout» no puede depender del llamador.
+
+    Mientras `stream` exista, cualquier llamador puede pasar `sys.stdout` y
+    romper el contrato del módulo: en una app GTK stdout no tiene lector.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    assert "stream" not in inspect.signature(configurar_registro).parameters
+
+    monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path))
+    monkeypatch.setenv("ODIN_LOG_FILE", "0")
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        propios = [
+            h for h in logging.getLogger().handlers
+            if getattr(h, "_odin_registro", False)
+        ]
+        assert len(propios) == 1
+        assert propios[0].stream is sys.stderr
+    finally:
+        restaurar()
+        monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+
+
+def test_un_archivo_que_falla_se_reintenta_en_el_siguiente_arranque(monkeypatch, tmp_path):
+    """R2-003: un fallo al abrir el archivo no debe cerrar la configuración.
+
+    La marca se ponía antes de abrir el archivo: el `OSError` dejaba consola
+    marcada y nivel WARNING, y el siguiente arranque no reintentaba aunque el
+    directorio ya fuera escribible.
+    """
+    from src.odin.bootstrap import configurar_registro
+
+    ocupado = tmp_path / "no-es-un-directorio"
+    ocupado.write_text("archivo, no directorio", encoding="utf-8")
+    monkeypatch.setenv("ODIN_LOG_DIR", str(ocupado))
+    monkeypatch.delenv("ODIN_LOG_FILE", raising=False)
+    monkeypatch.delenv("ODIN_LOG_LEVEL", raising=False)
+
+    restaurar = _conservar_registro_raiz()
+    try:
+        logging.getLogger().handlers.clear()
+        configurar_registro()
+        raiz = logging.getLogger()
+        assert raiz.level == logging.WARNING
+        assert len(raiz.handlers) == 1
+
+        # El entorno se arregla: el siguiente arranque debe completar el archivo.
+        monkeypatch.setenv("ODIN_LOG_DIR", str(tmp_path / "log"))
+        configurar_registro()
+
+        propios = [h for h in raiz.handlers if getattr(h, "_odin_registro", False)]
+        assert len(propios) == 2, "consola + archivo, sin duplicar la consola"
+        assert any(getattr(h, "_odin_registro_archivo", False) for h in propios)
+        assert raiz.level == logging.INFO
+        assert (tmp_path / "log" / "odin.log").exists()
     finally:
         restaurar()

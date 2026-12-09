@@ -44,6 +44,9 @@ VALORES_APAGADO = ("0", "false", "no", "off")
 # Marca en los handlers propios: la idempotencia no depende de que el raíz esté
 # vacío, porque pytest y otras librerías añaden handlers ajenos.
 MARCA_HANDLER = "_odin_registro"
+# Marca del handler de archivo, separada de la de consola: así un fallo al abrir
+# el archivo no se confunde con una configuración completa y se puede reintentar.
+MARCA_ARCHIVO = "_odin_registro_archivo"
 
 
 def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
@@ -59,9 +62,14 @@ def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
     return base / directorio / NOMBRE_ARCHIVO_REGISTRO
 
 
-def configurar_registro(
-    stream: TextIO | None = None, archivo: str | Path | None = None
-) -> logging.Logger:
+def _es_handler_consola(handler: logging.Handler) -> bool:
+    """True si el handler es la consola propia de ODIN (marcada, sin archivo)."""
+    return bool(getattr(handler, MARCA_HANDLER, False)) and not bool(
+        getattr(handler, MARCA_ARCHIVO, False)
+    )
+
+
+def configurar_registro(archivo: str | Path | None = None) -> logging.Logger:
     """Configura el registro raíz de la aplicación y lo devuelve.
 
     Sin esta llamada el raíz queda en WARNING y sin handlers, así que todos los
@@ -71,9 +79,13 @@ def configurar_registro(
       en vez de romper el arranque.
     - Destinos: stderr siempre (útil al lanzar desde terminal) y además un archivo
       rotado en `log/odin.log` (útil al lanzar desde el escritorio, donde stderr
-      no tiene lector). Nunca stdout.
+      no tiene lector). Nunca stdout: el destino no es un parámetro, así que el
+      contrato no depende del llamador.
     - `ODIN_LOG_DIR` mueve el directorio; `ODIN_LOG_FILE=0` desactiva el archivo.
-    - Idempotente: si el raíz ya tiene handlers, sólo ajusta el nivel.
+    - Idempotente por marca propia (`MARCA_HANDLER`): sólo cuentan los handlers de
+      ODIN, porque pytest y otras librerías añaden los suyos. Una segunda llamada
+      no duplica la consola ni el archivo; si un intento anterior no pudo abrir el
+      archivo, el siguiente lo reintenta y recupera el nivel pedido.
     """
     nombre_nivel = os.environ.get(
         VARIABLE_NIVEL_REGISTRO, NIVEL_REGISTRO_DEFECTO
@@ -84,35 +96,42 @@ def configurar_registro(
 
     raiz = logging.getLogger()
     nivel_final = nivel
-    if not any(getattr(h, MARCA_HANDLER, False) for h in raiz.handlers):
-        formato = logging.Formatter(FORMATO_REGISTRO)
+    formato = logging.Formatter(FORMATO_REGISTRO)
 
-        consola = logging.StreamHandler(stream or sys.stderr)
+    # Consola y archivo se marcan por separado: un fallo al abrir el archivo no
+    # puede dejar la configuración marcada como completa (R2-003).
+    if not any(_es_handler_consola(handler) for handler in raiz.handlers):
+        consola = logging.StreamHandler(sys.stderr)
         consola.setFormatter(formato)
         setattr(consola, MARCA_HANDLER, True)
+        setattr(consola, MARCA_ARCHIVO, False)
         raiz.addHandler(consola)
 
-        ruta = _ruta_archivo_registro(archivo)
-        if ruta is not None:
-            try:
-                ruta.parent.mkdir(parents=True, exist_ok=True)
-                fichero = logging.handlers.RotatingFileHandler(
-                    ruta,
-                    maxBytes=ROTACION_BYTES,
-                    backupCount=ROTACION_COPIAS,
-                    encoding="utf-8",
-                )
-                fichero.setFormatter(formato)
-                setattr(fichero, MARCA_HANDLER, True)
-                raiz.addHandler(fichero)
-            except OSError as error:
-                # El registro nunca debe impedir el arranque de la aplicación.
-                # Degrada el nivel para el resto de la corrida: si ya no hay
-                # archivo, tampoco tiene sentido inundar de INFO la consola.
-                nivel_final = logging.WARNING
-                raiz.warning(
-                    "no se pudo abrir el registro en %s: %s", ruta, error
-                )
+    ruta = _ruta_archivo_registro(archivo)
+    if ruta is not None and not any(
+        getattr(handler, MARCA_ARCHIVO, False) for handler in raiz.handlers
+    ):
+        try:
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            fichero = logging.handlers.RotatingFileHandler(
+                ruta,
+                maxBytes=ROTACION_BYTES,
+                backupCount=ROTACION_COPIAS,
+                encoding="utf-8",
+            )
+            fichero.setFormatter(formato)
+            setattr(fichero, MARCA_HANDLER, True)
+            setattr(fichero, MARCA_ARCHIVO, True)
+            raiz.addHandler(fichero)
+        except OSError as error:
+            # El registro nunca debe impedir el arranque de la aplicación.
+            # Queda sólo la consola y el nivel baja a WARNING: sin archivo,
+            # tampoco tiene sentido inundar de INFO la consola. Sin marca de
+            # archivo, el siguiente arranque lo reintenta.
+            nivel_final = logging.WARNING
+            raiz.warning(
+                "no se pudo abrir el registro en %s: %s", ruta, error
+            )
 
     raiz.setLevel(nivel_final)
     return raiz
