@@ -79,8 +79,9 @@ def configurar_registro(archivo: str | Path | None = None) -> logging.Logger:
       en vez de romper el arranque.
     - Destinos: stderr siempre (útil al lanzar desde terminal) y además un archivo
       rotado en `log/odin.log` (útil al lanzar desde el escritorio, donde stderr
-      no tiene lector). Nunca stdout: el destino no es un parámetro, así que el
-      contrato no depende del llamador.
+      no tiene lector). Nunca stdout: la consola no es configurable, así que ese
+      contrato no depende del llamador. `archivo` sólo decide el destino del
+      archivo; `None` deja que lo resuelvan `ODIN_LOG_DIR` y `ODIN_LOG_FILE`.
     - `ODIN_LOG_DIR` mueve el directorio; `ODIN_LOG_FILE=0` desactiva el archivo.
     - Idempotente por marca propia (`MARCA_HANDLER`): sólo cuentan los handlers de
       ODIN, porque pytest y otras librerías añaden los suyos. Una segunda llamada
