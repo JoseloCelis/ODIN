@@ -5,7 +5,7 @@
 > |---|---|---|
 > | R1 | IMPLEMENTADO | `edge_track_hyst.py:22-34,45,55,76-89`: `uint8` en `{0,255}`, misma forma, no muta los argumentos; tests `tests/unit/Procesamiento/test_etapa6_edge_track_hyst.py:122,134` |
 > | R2 | IMPLEMENTADO | `edge_track_hyst.py:76,84`: los fuertes se conservan; sin fuertes la salida es cero; tests `:94,104,112` |
-> | R3 | IMPLEMENTADO | `edge_track_hyst.py:60`: kernel 5×5 → Chebyshev ≤ 2; tests `:39,50` |
+> | R3 | IMPLEMENTADO | `edge_track_hyst.py:60`: kernel 3×3 → Chebyshev ≤ 1; tests `:39,50` |
 > | R4 | IMPLEMENTADO | `edge_track_hyst.py:66-89`: componentes 8-conexas, isla entera; tests `:60,70` |
 > | R5 | IMPLEMENTADO | `edge_track_hyst.py:66-89`: solo propaga dentro de la isla; los huecos no unen; test `:82` |
 > | R6 | IMPLEMENTADO | `edge_track_hyst.py:40-48`: entrada vacía → vacía `uint8` sin excepción; test `:147` |
@@ -72,18 +72,13 @@ núcleo del borde y su cola débil.
 
 #### Acceptance Criteria
 
-1. A weak pixel SHALL conservarse si está a **distancia Chebyshev ≤ 2** de un
-   fuerte (dilatación con kernel 5×5).
-2. Evidencia vinculante: horizontal `d=1,2` conservado, `d=3,4,5` descartado;
-   diagonal `d=1,2` conservado, `d=3` descartado.
-3. **Enmienda de contrato (decisión del usuario)**: el valor anterior era
-   Chebyshev ≤ 3 (kernel 7×7). Se reduce a 5×5 porque el 7×7 se juzgó
-   exagerado para el hueco real entre núcleo y cola del borde. Medición que
-   respalda el cambio: sobre `img100.bmp` real, 3×3, 5×5 y 7×7 producen los
-   mismos 10 028 bordes (0 px de diferencia), y en imágenes sintéticas con
-   ruido, 5×5 es indistinguible de 3×3 mientras 7×7 agrega entre 45 y 380
-   píxeles espurios con σ ≥ 0.10. El 5×5 conserva el comportamiento útil y
-   recorta el alcance innecesario.
+1. A weak pixel SHALL conservarse si está a **distancia Chebyshev ≤ 1** de un
+   fuerte (dilatación con kernel 3×3).
+2. Evidencia vinculante: horizontal `d=1` conservado, `d=2,3,4,5` descartado;
+   diagonal `d=1` conservado, `d=2,3` descartado.
+3. **Enmienda de contrato (decisión del usuario 2026-12-08)**: el kernel 3×3
+   (Chebyshev ≤ 1) es suficiente porque el solapamiento con 5×5 es 97.8-100% y
+   el subconjunto geométrico es idéntico; el radio 2 se juzgó excesivo.
 
 ### Requirement 4: Isla débil se conserva completa o se descarta completa
 

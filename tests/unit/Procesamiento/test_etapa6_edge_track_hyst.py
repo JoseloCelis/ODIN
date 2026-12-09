@@ -3,8 +3,8 @@
 Caracterización del comportamiento en producción (spec edge-track-hyst):
 - Recibe MÁSCARAS (cualquier valor > 0 significa "presente").
 - Los fuertes se conservan siempre; sin fuertes la salida es vacía.
-- Un débil se conserva si está a distancia Chebyshev <= 2 de un fuerte
-  (dilatación 5x5).
+- Un débil se conserva si está a distancia Chebyshev <= 1 de un fuerte
+  (dilatación 3x3).
 - Una isla débil 8-conexa se conserva entera si toca esa zona; entera si no.
 - Islas separadas por huecos no se unen (contrato R5: la recursiva sí las
   unía, pero no es la implementación en producción).
@@ -34,7 +34,9 @@ def _salida_de(magnitudes):
 
 
 @pytest.mark.parametrize("distancia, conservado", [
-    (1, True), (2, True), (3, False), (4, False), (5, False),
+    (1, True),  # d=1: dentro del radio 1 (kernel 3x3)
+    (2, False),  # d=2: fuera del radio 1
+    (3, False), (4, False), (5, False),
 ])
 def test_radio_chebyshev_en_el_eje(distancia, conservado):
     mg = np.zeros((41, 41))
@@ -46,7 +48,7 @@ def test_radio_chebyshev_en_el_eje(distancia, conservado):
     assert bool(salida[20, 20 + distancia] > 0) is conservado
 
 
-@pytest.mark.parametrize("distancia, conservado", [(1, True), (2, True), (3, False)])
+@pytest.mark.parametrize("distancia, conservado", [(1, True), (2, False)])  # d=1 sí, d=2 no con radio 1
 def test_radio_chebyshev_en_la_diagonal(distancia, conservado):
     mg = np.zeros((41, 41))
     mg[20, 20] = FUERTE
@@ -60,11 +62,11 @@ def test_radio_chebyshev_en_la_diagonal(distancia, conservado):
 def test_isla_continua_se_conserva_completa():
     mg = np.zeros((41, 41))
     mg[20, 20] = FUERTE
-    mg[20, 22:34] = DEBIL  # 12 débiles contiguos, el último a 13 px del fuerte
+    mg[20, 21:26] = DEBIL  # 5 débiles contiguos, todos a distancia 1 del fuerte (radio 1)
 
     _, _, salida = _salida_de(mg)
 
-    assert int(np.count_nonzero(salida)) == 13  # 1 fuerte + 12 débiles
+    assert int(np.count_nonzero(salida)) == 6  # 1 fuerte + 5 débiles
 
 
 def test_isla_fuera_de_alcance_se_descarta():
@@ -82,12 +84,13 @@ def test_isla_fuera_de_alcance_se_descarta():
 def test_un_hueco_de_hasta_tres_pixeles_no_une_islas():
     mg = np.zeros((41, 41))
     mg[20, 20] = FUERTE
-    mg[20, 22] = DEBIL   # a 2 px del fuerte: se conserva
-    mg[20, 25] = DEBIL   # a 3 px del anterior, a 5 px del fuerte: se descarta
+    mg[20, 22] = DEBIL   # a 2 px del fuerte: se descarta (radio 1)
+    mg[20, 25] = DEBIL   # a 5 px del fuerte: se descarta
 
     _, _, salida = _salida_de(mg)
 
-    assert salida[20, 22] == 255
+    assert salida[20, 20] == 255
+    assert salida[20, 22] == 0  # d=2 fuera del radio 1
     assert salida[20, 25] == 0
 
 

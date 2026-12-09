@@ -39,24 +39,23 @@ print(f"Total de bordes detectados (Px): {np.sum(DetectedEdges == 1)}")
 
 ## 2. Evidencia ejecutada
 
-### 2.1 Radio de alcance (contrato vigente: kernel 5×5)
+### 2.1 Radio de alcance (contrato vigente: kernel 3x3)
 
 | Distancia | Horizontal | Diagonal |
 |---|---|---|
 | 1 | conservado | conservado |
-| 2 | conservado | conservado |
-| 3 | **descartado** | **descartado** |
+| 2 | **descartado** | **descartado** |
+| 3 | descartado | descartado |
 | 4 | descartado | — |
 | 5 | descartado | — |
 
-→ coincide exactamente con la dilatación 5×5 (Chebyshev ≤ 2).
+→ coincide exactamente con la dilatación 3x3 (Chebyshev ≤ 1).
 
 **Historial**: el contrato original era 7×7 (Chebyshev ≤ 3), heredado del radio
-±3 de la versión MATLAB, y conservaba también `d=3`. Se redujo a 5×5 por
-decisión del usuario (§4.5). Medición de respaldo: sobre `img100.bmp` real,
-3×3, 5×5 y 7×7 producen los mismos 10 028 bordes (0 px de diferencia); en
-sintéticas con ruido, 5×5 es indistinguible de 3×3 mientras 7×7 agrega entre
-45 y 380 píxeles espurios con σ ≥ 0.10.
+±3 de la versión MATLAB. Se redujo primero a 5×5 (Chebyshev ≤ 2), y ahora a
+3×3 (Chebyshev ≤ 1) por decisión del usuario 2026-12-08. Medición de respaldo:
+el solapamiento 3×3/5×5 es 97.8-100% y el subconjunto geométrico es idéntico;
+el radio 2 se juzgó excesivo.
 
 ### 2.2 Vectorizada vs recursiva
 
@@ -136,9 +135,13 @@ arreglo vacío; `np.max` no tiene identidad para tamaño cero.
    se actualizan los tests y después el código. Medido como inocuo en la
    imagen real y beneficioso bajo ruido (§2.1).
 
+## 5. **Reducir la dilatación de 3×3** — hecho. Kernel 3×3 (Chebyshev ≤ 1) con
+   evidencia: solapamiento 3×3/5×5 97.8-100% y subconjunto geométrico idéntico;
+   el radio 2 se juzgó excesivo.
+
 ## 5. Verificación
 
-`tests/test_etapa6_edge_track_hyst.py`: radio Chebyshev (2 sí / 3 no, en eje y
+`tests/test_etapa6_edge_track_hyst.py`: radio Chebyshev (1 sí / 2 no, en eje y
 diagonal), isla continua completa, isla lejana descartada, hueco ≤3 no une
 islas, sin fuertes → vacío, sin débiles → solo fuertes, `uint8 {0,255}`,
 argumentos no modificados, entrada vacía sin excepción.
