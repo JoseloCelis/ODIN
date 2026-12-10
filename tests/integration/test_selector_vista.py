@@ -5,6 +5,10 @@ la vista expone el selector (círculo / recta / automático) y muestra la
 geometría propuesta con su confianza y detalle, o ambos candidatos cuando el
 clasificador falla cerrado.
 
+También cubre el selector «Tipo de área»: arranque en imagen completa, cambio
+de `modo_recorte` al elegir rectángulo o polígono, exclusión mutua de los
+radios y el título mostrado en cada fila.
+
 Requiere un display GDK; sin display los tests se omiten.
 """
 
@@ -117,3 +121,55 @@ def test_mostrar_indeterminada_muestra_ambos_candidatos() -> None:
     assert "círculo" in subtitulo.lower()
     assert "recta" in subtitulo.lower()
     assert "0.200" in subtitulo
+
+
+# --- Selector «Tipo de área»: radios siempre visibles ---------------------
+
+
+def test_el_selector_de_area_arranca_en_imagen_completa() -> None:
+    win = _ventana()
+
+    assert win.modo_recorte == 0
+    assert win.chk_recorte_completa.get_active()
+
+
+def test_elegir_rectangulo_cambia_modo_recorte() -> None:
+    win = _ventana()
+
+    win.chk_recorte_rectangulo.set_active(True)
+
+    assert win.modo_recorte == 1
+
+
+def test_elegir_poligono_cambia_modo_recorte() -> None:
+    win = _ventana()
+
+    win.chk_recorte_poligono.set_active(True)
+
+    assert win.modo_recorte == 2
+
+
+def test_los_radios_de_area_son_mutuamente_excluyentes() -> None:
+    win = _ventana()
+
+    win.chk_recorte_poligono.set_active(True)
+    assert not win.chk_recorte_completa.get_active()
+    assert not win.chk_recorte_rectangulo.get_active()
+
+    win.chk_recorte_rectangulo.set_active(True)
+    assert not win.chk_recorte_poligono.get_active()
+    assert win.modo_recorte == 1
+
+
+def test_cada_fila_de_area_muestra_el_titulo_de_su_modo() -> None:
+    win = _ventana()
+
+    assert win.fila_recorte_completa.get_title() == "Imagen Completa"
+    assert win.fila_recorte_rectangulo.get_title() == "Rectángulo"
+    assert win.fila_recorte_poligono.get_title() == "Por Puntos (Polígono)"
+
+    # El radio prefijado en la fila es el que fija el modo al activarse.
+    assert (
+        win.fila_recorte_rectangulo.get_activatable_widget()
+        is win.chk_recorte_rectangulo
+    )

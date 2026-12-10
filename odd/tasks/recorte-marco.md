@@ -10,7 +10,7 @@ Rama `fix/137-recorte-marco` (desde `main` en `5b84c53`). Toca utils + controlad
 - **S4.** El controlador guarda la corrida en `self.recorte_actual: Recorte | None`; `_desplazamiento_recorte` devuelve su `desplazamiento`, y `[0.0, 0.0]` cuando todavía no hubo corrida.
 - **S5.** Test de integración: recorte 50/30, medir **círculo y recta**, ambas mediciones en el marco de la imagen completa; volver a imagen completa y medir **sin desplazamiento**. El test no necesita que `_FakeVentana` lleve el marco. (`#137`)
 - **S6.** Suite completa en verde y `python3 scripts/sync_docs.py --check` en 0.
-- **S7.** El `Adw.ComboRow` de «Tipo de área` **no** recibe `connect`: agregarlo cambia comportamiento y es decisión de producto, no deuda. Si el test lo requiere, se documenta y se deja.
+- **S7.** El selector «Tipo de área» **no** recibe `connect`: agregar un handler que reaccione al cambio cambia comportamiento y es decisión de producto, no deuda. El modo se lee bajo demanda con la propiedad `modo_recorte` (0/1/2). Actualizado el 2026-12-10: el widget dejó de ser `Adw.ComboRow` y pasó a tres filas con radio (rama `feat/selector-recorte-radios`), sin handler, así que la restricción se mantiene y el consumidor es `handleImage.recortar_imagen`.
 
 ## Estado al tomar la tarea
 

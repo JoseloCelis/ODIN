@@ -153,16 +153,6 @@ class _FakeVentana:
         self.sensibilidad_export += 1
 
 
-class _FakeComboRecorte:
-    """Combo «Tipo de área» mínimo: sólo expone el índice seleccionado."""
-
-    def __init__(self, seleccion: int) -> None:
-        self.seleccion = seleccion
-
-    def get_selected(self) -> int:
-        return self.seleccion
-
-
 class _FakeContenedorImagen:
     """Contenedor de imagen a escala 1:1: el arrastre son píxeles de matriz."""
 
@@ -798,7 +788,7 @@ def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
     # Imagen de 100x60 en un widget a escala 1:1: el arrastre (50,30)-(90,55)
     # son píxeles exactos de la matriz cargada.
     ventana.image_loaded = np.tile(np.arange(100, dtype=np.uint8), (60, 1))
-    ventana.combo_recorte = _FakeComboRecorte(seleccion=1)  # «Recorte»
+    ventana.modo_recorte = 1  # índice 1: «Rectángulo»
     ventana.image_container = _FakeContenedorImagen(
         ancho=100, alto=60, x1=50, y1=30, x2=90, y2=55
     )
@@ -856,7 +846,7 @@ def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
     )
 
     # --- De vuelta a imagen completa: mismo camino, origen (0, 0), sin salto.
-    ventana.combo_recorte.seleccion = 0
+    ventana.modo_recorte = 0
     controlador.establecer_geometria(0)  # Círculo
     controlador.on_process_clicked(None)
 
