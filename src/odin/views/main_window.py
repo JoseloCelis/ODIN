@@ -192,21 +192,56 @@ class OdinMainWindow(Adw.ApplicationWindow):
         grupo_geometria.set_margin_bottom(12)
         pag_opciones.add(grupo_geometria)
 
-        self.combo_geometria = Adw.ComboRow.new()
-        self.combo_geometria.set_title("Geometría a medir")
-        self.combo_geometria.set_model(
-            Gtk.StringList.new(list(OPCIONES_GEOMETRIA))
+        # Selector de geometría (T5): radios siempre visibles en lugar de un
+        # desplegable. Con 3 opciones fijas el HIG prefiere la selección
+        # visible, y en WSLg evita el popover nativo que el compositor
+        # posiciona detrás de la ventana (microsoft/wslg#1299).
+        self.chk_geometria_circulo = Gtk.CheckButton.new()
+        self.chk_geometria_recta = Gtk.CheckButton.new()
+        self.chk_geometria_recta.set_group(self.chk_geometria_circulo)
+        self.chk_geometria_auto = Gtk.CheckButton.new()
+        self.chk_geometria_auto.set_group(self.chk_geometria_circulo)
+
+        self.fila_geometria_circulo = Adw.ActionRow.new()
+        self.fila_geometria_circulo.set_title(OPCIONES_GEOMETRIA[0])
+        self.fila_geometria_circulo.add_prefix(self.chk_geometria_circulo)
+        self.fila_geometria_circulo.set_activatable_widget(
+            self.chk_geometria_circulo
         )
-        self.combo_geometria.set_selected(2)  # Automático
-        self.combo_geometria.connect(
-            "notify::selected", self._geometria_cambiada
+
+        self.fila_geometria_recta = Adw.ActionRow.new()
+        self.fila_geometria_recta.set_title(OPCIONES_GEOMETRIA[1])
+        self.fila_geometria_recta.add_prefix(self.chk_geometria_recta)
+        self.fila_geometria_recta.set_activatable_widget(
+            self.chk_geometria_recta
         )
-        grupo_geometria.add(self.combo_geometria)
+
+        self.fila_geometria_automatico = Adw.ActionRow.new()
+        self.fila_geometria_automatico.set_title(OPCIONES_GEOMETRIA[2])
+        self.fila_geometria_automatico.add_prefix(self.chk_geometria_auto)
+        self.fila_geometria_automatico.set_activatable_widget(
+            self.chk_geometria_auto
+        )
+
+        for boton in (
+            self.chk_geometria_circulo,
+            self.chk_geometria_recta,
+            self.chk_geometria_auto,
+        ):
+            boton.connect("toggled", self._geometria_elegida)
+
+        grupo_geometria.add(self.fila_geometria_circulo)
+        grupo_geometria.add(self.fila_geometria_recta)
+        grupo_geometria.add(self.fila_geometria_automatico)
 
         self.row_geometria = Adw.ActionRow.new()
         self.row_geometria.set_title("Geometría propuesta")
         self.row_geometria.set_subtitle("Automático: se decide al procesar")
         grupo_geometria.add(self.row_geometria)
+
+        # Automático por defecto (índice 2). Va después de crear
+        # `row_geometria`: el handler `toggled` escribe su subtítulo.
+        self.chk_geometria_auto.set_active(True)
 
         # Grupo: Parámetros científicos
         grupo_parametros = Adw.PreferencesGroup.new()
@@ -369,15 +404,41 @@ class OdinMainWindow(Adw.ApplicationWindow):
             self.estado_diametro.texto_estado()
         )
 
-    def _geometria_cambiada(self, combo: Adw.ComboRow, _param: Any) -> None:
-        """El operador cambió el selector: se fija la geometría del pipeline."""
-        self.controller.establecer_geometria(combo.get_selected())
-        if self.controller.geometria_seleccionada is None:
+    def _geometria_elegida(self, boton: Gtk.CheckButton) -> None:
+        """El operador cambió el selector: se fija la geometría del pipeline.
+
+        Corre por `toggled` de cada radio; sólo el botón que quedó activo
+        fija la geometría, así el desactivado de su pareja no pisa la
+        elección (GTK emite `toggled` en ambos).
+        """
+        if not boton.get_active():
+            return
+        if boton is self.chk_geometria_circulo:
+            indice = 0
+        elif boton is self.chk_geometria_recta:
+            indice = 1
+        else:
+            indice = 2
+        self.controller.establecer_geometria(indice)
+        if indice == 2:
             self.row_geometria.set_subtitle("Automático: se decide al procesar")
-        elif self.controller.geometria_seleccionada is Geometria.CIRCULO:
+        elif indice == 0:
             self.row_geometria.set_subtitle("Fijada por el operador: círculo")
         else:
             self.row_geometria.set_subtitle("Fijada por el operador: recta")
+
+    def _reset_selecto_geometria(self) -> None:
+        """Vuelve el selector de geometría a «Automático» para la nueva imagen.
+
+        Se invoca desde el controlador al abrir un archivo, para que la
+        decisión de geometría de la toma anterior no se pegue a la siguiente.
+        Activa el radio Automático y actualiza el subtítulo. Si Automático ya
+        estaba activo, GTK no emite `toggled`, pero `geometria_seleccionada`
+        ya es `None` (único estado coherente con ese radio) y el subtítulo
+        igual se refresca.
+        """
+        self.chk_geometria_auto.set_active(True)
+        self.row_geometria.set_subtitle("Automático: se decide al procesar")
 
     def _volver_a_diametro_auto(self, _boton: Gtk.Button | None) -> None:
         """Descarta el valor manual y vuelve a estimar en la próxima corrida."""

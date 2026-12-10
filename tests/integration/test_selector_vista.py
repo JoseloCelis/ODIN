@@ -38,24 +38,28 @@ def _ventana() -> OdinMainWindow:
 
 def test_el_selector_expone_circulo_recta_y_automatico() -> None:
     win = _ventana()
-    modelo = win.combo_geometria.get_model()
+    filas = [
+        win.fila_geometria_circulo,
+        win.fila_geometria_recta,
+        win.fila_geometria_automatico,
+    ]
 
-    opciones = [modelo.get_string(i) for i in range(modelo.get_n_items())]
+    titulos = [fila.get_title() for fila in filas]
 
-    assert opciones == ["Círculo", "Recta", "Automático"]
+    assert titulos == ["Círculo", "Recta", "Automático"]
 
 
 def test_el_automatico_es_la_opcion_predeterminada() -> None:
     win = _ventana()
 
-    assert win.combo_geometria.get_selected() == 2
+    assert win.chk_geometria_auto.get_active()
     assert win.controller.geometria_seleccionada is None
 
 
 def test_seleccionar_circulo_fija_la_geometria() -> None:
     win = _ventana()
 
-    win.combo_geometria.set_selected(0)
+    win.chk_geometria_circulo.set_active(True)
 
     assert win.controller.geometria_seleccionada is Geometria.CIRCULO
 
@@ -63,19 +67,31 @@ def test_seleccionar_circulo_fija_la_geometria() -> None:
 def test_seleccionar_recta_fija_la_geometria() -> None:
     win = _ventana()
 
-    win.combo_geometria.set_selected(1)
+    win.chk_geometria_recta.set_active(True)
 
     assert win.controller.geometria_seleccionada is Geometria.RECTA
 
 
 def test_seleccionar_automatico_vuelve_a_no_fijar_geometria() -> None:
     win = _ventana()
-    win.combo_geometria.set_selected(0)
+    win.chk_geometria_circulo.set_active(True)
     assert win.controller.geometria_seleccionada is Geometria.CIRCULO
 
-    win.combo_geometria.set_selected(2)
+    win.chk_geometria_auto.set_active(True)
 
     assert win.controller.geometria_seleccionada is None
+
+
+def test_el_reset_al_abrir_archivo_vuelve_a_automatico() -> None:
+    win = _ventana()
+    win.chk_geometria_recta.set_active(True)
+    assert win.controller.geometria_seleccionada is Geometria.RECTA
+
+    win._reset_selecto_geometria()
+
+    assert win.chk_geometria_auto.get_active()
+    assert win.controller.geometria_seleccionada is None
+    assert win.row_geometria.get_subtitle() == "Automático: se decide al procesar"
 
 
 def test_mostrar_propuesta_actualiza_el_resumen() -> None:
