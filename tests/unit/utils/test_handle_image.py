@@ -15,6 +15,7 @@ import numpy as np
 import pytest
 
 from src.odin.utils import handleImage
+from src.odin.views.interactive_viewer import VisualizadorInteractivo
 
 
 # --- Dobles sin GTK -------------------------------------------------------
@@ -212,7 +213,8 @@ def test_on_drag_end_deriva_y_del_eje_y() -> None:
         capa_dibujo=_CapaDibujo(),
     )
 
-    handleImage.VisualizadorInteractivo.on_drag_end(visualizador, None, 0.0, 0.0)
+    # R4 se ejerce sobre la copia que sobrevive (S2): `views/interactive_viewer`.
+    VisualizadorInteractivo.on_drag_end(visualizador, None, 0.0, 0.0)
 
     assert (visualizador.x1, visualizador.y1) == (30.0, 100.0)
     assert (visualizador.x2, visualizador.y2) == (40.0, 120.0)
