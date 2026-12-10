@@ -337,7 +337,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         main_box.append(scroll_visualizador)
 
         try:
-            self.image_container = self.handle.VisualizadorInteractivo()
+            self.image_container = VisualizadorInteractivo()
         except Exception as e:
             self.image_container = Gtk.Picture()
             self.image_container.set_hexpand(True)
