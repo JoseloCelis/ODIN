@@ -6,8 +6,8 @@ geometría propuesta con su confianza y detalle, o ambos candidatos cuando el
 clasificador falla cerrado.
 
 También cubre el selector «Tipo de área»: arranque en imagen completa, cambio
-de `modo_recorte` al elegir rectángulo o polígono, exclusión mutua de los
-radios y el título mostrado en cada fila.
+de `modo_recorte` al elegir rectángulo, exclusión mutua de los radios, el
+título mostrado en cada fila y la ausencia de las opciones retiradas (S1, S2).
 
 Requiere un display GDK; sin display los tests se omiten.
 """
@@ -23,7 +23,7 @@ from gi.repository import Gdk
 
 from odin.Procesamiento import Geometria
 from odin.bootstrap import StartupLogger, run_bootstrap
-from odin.views.main_window import OdinMainWindow
+from odin.views.main_window import OPCIONES_RECORTE, OdinMainWindow
 
 pytestmark = pytest.mark.skipif(
     Gdk.Display.get_default() is None,
@@ -141,24 +141,32 @@ def test_elegir_rectangulo_cambia_modo_recorte() -> None:
     assert win.modo_recorte == 1
 
 
-def test_elegir_poligono_cambia_modo_recorte() -> None:
+def test_el_selector_de_area_no_ofrece_poligono() -> None:
+    """S1: «Por Puntos (Polígono)» se retiró; el contrato de índice queda 0/1."""
     win = _ventana()
 
-    win.chk_recorte_poligono.set_active(True)
-
-    assert win.modo_recorte == 2
+    assert OPCIONES_RECORTE == ("Imagen Completa", "Rectángulo")
+    assert not hasattr(win, "chk_recorte_poligono")
+    assert not hasattr(win, "fila_recorte_poligono")
 
 
 def test_los_radios_de_area_son_mutuamente_excluyentes() -> None:
     win = _ventana()
 
-    win.chk_recorte_poligono.set_active(True)
-    assert not win.chk_recorte_completa.get_active()
-    assert not win.chk_recorte_rectangulo.get_active()
-
     win.chk_recorte_rectangulo.set_active(True)
-    assert not win.chk_recorte_poligono.get_active()
+    assert not win.chk_recorte_completa.get_active()
     assert win.modo_recorte == 1
+
+    win.chk_recorte_completa.set_active(True)
+    assert not win.chk_recorte_rectangulo.get_active()
+    assert win.modo_recorte == 0
+
+
+def test_la_fila_de_memoria_de_trazado_no_existe() -> None:
+    """S2: «Memoria de trazado» era UI muerta (botón sin handler) y se retiró."""
+    win = _ventana()
+
+    assert not hasattr(win, "btn_limpiar_recorte")
 
 
 def test_cada_fila_de_area_muestra_el_titulo_de_su_modo() -> None:
@@ -166,7 +174,8 @@ def test_cada_fila_de_area_muestra_el_titulo_de_su_modo() -> None:
 
     assert win.fila_recorte_completa.get_title() == "Imagen Completa"
     assert win.fila_recorte_rectangulo.get_title() == "Rectángulo"
-    assert win.fila_recorte_poligono.get_title() == "Por Puntos (Polígono)"
+    # S1: sólo dos filas; `OPCIONES_RECORTE` es la fuente única de títulos.
+    assert OPCIONES_RECORTE == ("Imagen Completa", "Rectángulo")
 
     # El radio prefijado en la fila es el que fija el modo al activarse.
     assert (

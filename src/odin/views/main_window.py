@@ -36,11 +36,10 @@ from odin.controllers.plan_geometria import OPCIONES_GEOMETRIA
 from odin.views.interactive_viewer import VisualizadorInteractivo
 
 # Etiquetas del selector «Tipo de área»: única fuente de las filas con radio;
-# el índice (0/1/2) es el contrato con `handleImage.recortar_imagen`.
+# el índice (0/1) es el contrato con `handleImage.recortar_imagen` (S3).
 OPCIONES_RECORTE: tuple[str, ...] = (
     "Imagen Completa",
     "Rectángulo",
-    "Por Puntos (Polígono)",
 )
 
 
@@ -175,14 +174,12 @@ class OdinMainWindow(Adw.ApplicationWindow):
         pag_opciones.add(grupo_recorte)
 
         # Tipo de área con radios siempre visibles (mismo patrón que el
-        # selector de geometría): con 3 opciones fijas el HIG prefiere la
-        # selección visible y se evita el popover nativo que en WSLg queda
-        # detrás de la ventana (microsoft/wslg#1299).
+        # selector de geometría): el HIG prefiere la selección visible y se
+        # evita el popover nativo que en WSLg queda detrás de la ventana
+        # (microsoft/wslg#1299).
         self.chk_recorte_completa = Gtk.CheckButton.new()
         self.chk_recorte_rectangulo = Gtk.CheckButton.new()
         self.chk_recorte_rectangulo.set_group(self.chk_recorte_completa)
-        self.chk_recorte_poligono = Gtk.CheckButton.new()
-        self.chk_recorte_poligono.set_group(self.chk_recorte_completa)
 
         self.fila_recorte_completa = Adw.ActionRow.new()
         self.fila_recorte_completa.set_title(OPCIONES_RECORTE[0])
@@ -198,31 +195,12 @@ class OdinMainWindow(Adw.ApplicationWindow):
             self.chk_recorte_rectangulo
         )
 
-        self.fila_recorte_poligono = Adw.ActionRow.new()
-        self.fila_recorte_poligono.set_title(OPCIONES_RECORTE[2])
-        self.fila_recorte_poligono.add_prefix(self.chk_recorte_poligono)
-        self.fila_recorte_poligono.set_activatable_widget(
-            self.chk_recorte_poligono
-        )
-
         grupo_recorte.add(self.fila_recorte_completa)
         grupo_recorte.add(self.fila_recorte_rectangulo)
-        grupo_recorte.add(self.fila_recorte_poligono)
 
         # «Imagen Completa» activa por defecto (índice 0); un radio agrupado
         # no nace activo, hay que pedirlo explícitamente.
         self.chk_recorte_completa.set_active(True)
-
-        row_limpiar = Adw.ActionRow.new()
-        row_limpiar.set_title("Memoria de trazado")
-        row_limpiar.set_subtitle("Borrar máscara actual")
-
-        self.btn_limpiar_recorte = Gtk.Button.new_with_label("Limpiar")
-        self.btn_limpiar_recorte.add_css_class("flat")
-        self.btn_limpiar_recorte.set_valign(Gtk.Align.CENTER)
-        self.btn_limpiar_recorte.set_sensitive(False)
-        row_limpiar.add_suffix(self.btn_limpiar_recorte)
-        grupo_recorte.add(row_limpiar)
 
         # Grupo: Geometría (T5, selector explícito + autodetección)
         grupo_geometria = Adw.PreferencesGroup.new()
@@ -430,16 +408,15 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
     @property
     def modo_recorte(self) -> int:
-        """Índice del modo de área elegido: 0 imagen completa, 1 rectángulo, 2 polígono.
+        """Índice del modo de área elegido: 0 imagen completa, 1 rectángulo.
 
         Se lee bajo demanda (el selector no tiene handler): el grupo de radios
         garantiza exactamente uno activo y `handleImage.recortar_imagen`
-        consulta esta propiedad al procesar.
+        consulta esta propiedad al procesar, tratando 0 como imagen completa
+        y cualquier otro valor como rectángulo (S3).
         """
         if self.chk_recorte_rectangulo.get_active():
             return 1
-        if self.chk_recorte_poligono.get_active():
-            return 2
         return 0
 
     # --- Métodos de la ventana (delegan al controlador) ---
