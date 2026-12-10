@@ -89,20 +89,22 @@ los algoritmos con valor ya están portados con mejor calidad que el original.
 
 ## S4 — Fase 3: salida y medición
 
-**Estado: en curso — la capa de salida está entregada; falta el disparo en la UI.**
+**Estado: cerrada** (issue #100). La capa de salida y su disparo desde la UI están en `main`, liberados por PRs.
 La especificación de la fase es `odd/tasks/fase3-salida.md` (S1-S13, T1-T6). Entregado:
 `MedicionCirculo` (#114, `43da9be`, v0.7.0), escritores CSV (#115, `d2556f3`, v0.8.0) y
-XLSX (#122, `2a707c3`, v0.9.0). **La aplicación todavía no exporta nada**: falta el ítem de
-export en el `MenuButton` con su diálogo (T4, #119), el cableado de `_rama_circulo` y
-`_rama_recta` a la capa de salida (T5, #119) y la verificación del círculo contra patrón
-(T6, #120). Del original, `Escribe.m` (59 líneas) y los `fprintf` de `circle_detector.m`
+XLSX (#122, `2a707c3`, v0.9.0). **Entregado y en `main`**: el ítem de export en el `MenuButton` con su diálogo (T4, #119), el
+cableado de `_rama_circulo` y `_rama_recta` a la capa de salida (T5, #119) y la verificación
+del círculo contra patrón (T6, #120). Del original, `Escribe.m` (59 líneas) y los `fprintf` de `circle_detector.m`
 (export de `r`, `pv`, `x`, `y` y el bloque de `PLineas`) dejan de ser la referencia: el
 esquema del port ya está fijado en las columnas de los escritores. Los boards de diseño
 marcan el export como `PROPUESTA` y seguirá así hasta que T4-T5 entren.
 
 ## S5 — Fase 4: momentos de Zernike
 
-**Estado: pendiente.** `ZernikeMomentos.m`, `PolinomiosRadial.m`, `TermRegular.m`.
+**Estado: no es migración — transferida a #151 (mejoras y extensiones), issue #101.**
+`ZernikeMomentos.m`, `PolinomiosRadial.m` y `TermRegular.m` existían en MATLAB, pero como
+código sin verificar (ni siquiera se comprobó que compilara): no son una migración de algo
+que funcionaba. **No inicia hasta cerrar la épica #140** (diseño UI/UX).
 El andamio ya existe y lo declara: `strategies/base_strategy.py` dice que la clase está
 para alojar "métodos de detección alternativos —como los momentos de Zernike—", y
 `circle_detector.m:103` lo tiene invocado y comentado. Es la única fase que añade un
