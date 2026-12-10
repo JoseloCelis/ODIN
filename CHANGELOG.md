@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.12.0](https://github.com/JoseloCelis/ODIN/compare/v0.11.2...v0.12.0) (2026-12-10)
+
+
+### Features
+
+* **ui:** selector de geometría con radios visibles y reset al abrir archivo ([222aec1](https://github.com/JoseloCelis/ODIN/commit/222aec1a5ad2b8a60214ab973c1e555f2793ab60))
+* **ui:** selector de geometría con radios visibles y reset al abrir archivo ([a236893](https://github.com/JoseloCelis/ODIN/commit/a236893ed2df9fe4afe8804ff892ebffef090288))
+
 ## [0.11.2](https://github.com/JoseloCelis/ODIN/compare/v0.11.1...v0.11.2) (2026-12-09)
 
 
