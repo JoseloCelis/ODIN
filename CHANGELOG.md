@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/JoseloCelis/ODIN/compare/v0.12.0...v0.13.0) (2026-12-10)
+
+
+### Features
+
+* **ui:** selector de tipo de área con radios visibles ([20782a8](https://github.com/JoseloCelis/ODIN/commit/20782a80d49e0a6fd9c08fa4737815ba695d218e))
+
 ## [0.12.0](https://github.com/JoseloCelis/ODIN/compare/v0.11.2...v0.12.0) (2026-12-10)
 
 
