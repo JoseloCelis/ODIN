@@ -20,16 +20,6 @@ from src.odin.utils import handleImage
 # --- Dobles sin GTK -------------------------------------------------------
 
 
-class _ComboRecorte:
-    """Doble del `Gtk.ComboBoxText` de modo de recorte."""
-
-    def __init__(self, seleccionado: int) -> None:
-        self._seleccionado = seleccionado
-
-    def get_selected(self) -> int:
-        return self._seleccionado
-
-
 class _CapaDibujo:
     """Doble del `Gtk.DrawingArea`: solo importa que el redibujado no falle."""
 
@@ -64,7 +54,7 @@ def _ventana(
     """Arma el objeto que `recortar_imagen` espera: ventana + contenedor."""
     return SimpleNamespace(
         image_loaded=imagen,
-        combo_recorte=_ComboRecorte(modo),
+        modo_recorte=modo,
         image_container=contenedor,
     )
 
@@ -161,7 +151,7 @@ def test_volver_a_imagen_completa_anula_el_marco_del_recorte(imagen_gris) -> Non
     assert recorte.origen == (10, 20)
 
     # El operador vuelve a «Imagen Completa» sobre la misma ventana.
-    ventana.combo_recorte = _ComboRecorte(0)
+    ventana.modo_recorte = 0
     completa = handleImage.recortar_imagen(ventana)
 
     assert completa.matriz.shape == imagen_gris.shape

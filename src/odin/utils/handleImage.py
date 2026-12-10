@@ -1,6 +1,3 @@
-#from gi.repository import GdkPixbuf,Gdk
-
-#import sys
 import cv2 as cv
 import numpy as np
 from gi.repository import Gtk, Gdk, GdkPixbuf, cairo
@@ -100,8 +97,8 @@ def recortar_imagen(self: Any) -> Recorte | None:
         if self.image_loaded is None:
             return None
 
-        # Si el modo seleccionado es "Imagen Completa" (índice 0), devolvemos todo
-        if self.combo_recorte.get_selected() == 0:
+        # Si el modo elegido es «Imagen Completa» (índice 0), no se recorta
+        if self.modo_recorte == 0:
             return _imagen_completa(self)
 
         # Las coordenadas del arrastre las crea `on_drag_end`. Sin un arrastre
@@ -278,32 +275,3 @@ class VisualizadorInteractivo(Gtk.Overlay):
             cr.set_dash([4.0, 4.0], 0)
             cr.stroke() # Dibuja la línea
 
-
-# Handle loading file from here
-        #current_pixbuff = GdkPixbuf.Pixbuf.new_from_data(
-        #data=np.array(current_image).ravel(),  # type: ignore[union-attr]
-        #colorspace=GdkPixbuf.Colorspace.RGB,
-        #has_alpha=False,
-        #bits_per_sample=8,
-        #width=current_image.shape[1],  # type: ignore[union-attr]
-        #height=current_image.shape[0],  # type: ignore[union-attr],
-        #rowstride=current_image.shape[1] * current_image.shape[2],  # type: ignore[union-attr]
-        #)
-        #texture = Gdk.Texture.new_for_pixbuf(current_pixbuff)
-        #self._image_container = Gtk.Picture.new_for_paintable(texture)
-        #self._image_container.set_content_fit(Gtk.ContentFit.CONTAIN)
-        #self._image_container.set_halign(Gtk.Align.CENTER)
-        #self._image_container.set_valign(Gtk.Align.CENTER)
-        #self._image_container.set_vexpand(True)
-        #self._image_container.set_hexpand(True)"""
-        
-        #picture.set_paintable()
-        
-        #dw=CustomDraw()
-        #area_dibujo = PictureWidget(dw)
-                      
-        #self.box3.append(dw)
-        
-        
-        #self.box3.append(self._image_container)
-                    
