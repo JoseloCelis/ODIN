@@ -1007,3 +1007,92 @@ def test_corrida_sin_medicion_borra_la_medicion_anterior(monkeypatch):
     assert controlador.nombre_sugerido_exportacion("csv") is None
     assert ventana.sensibilidad_export == 1
     assert ventana.exitos == 1
+
+
+# ---------------------------------------------------------------------------
+# S16 — escritura visible del diámetro detectado (#155, R3-001 de #150)
+# ---------------------------------------------------------------------------
+
+def test_s16_un_diametro_nuevo_se_escribe_en_el_campo_y_en_el_subtitulo():
+    """Con un valor estimado la UI muestra ese valor, no uno de la corrida previa.
+
+    `_actualizar_diametro_detectado` es el único camino que escribe el campo
+    visible y el subtítulo del ítem. Sin este test, una regresión que dejara
+    el diámetro de la imagen anterior pasaría la suite sin delatarse.
+    """
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    # La corrida anterior había dejado otro valor en el campo.
+    ventana.row_diametro.ajuste.value = 853.3
+    controlador.estado_diametro.registrar_detectado(853.3)
+
+    resultado = controlador._actualizar_diametro_detectado(42.5)
+
+    assert controlador.estado_diametro.detectado == 42.5
+    assert ventana.row_diametro.ajuste.value == 42.5
+    assert ventana.row_diametro.subtitle == "Detectado: 42.5 px"
+    # Contrato de `GLib.idle_add`: devolver True lo reprogramaría sin fin.
+    assert resultado is False
+    # La bandera que distingue la escritura programática del operador se apaga.
+    assert controlador._actualizando_diametro is False
+
+
+@pytest.mark.parametrize("diametro", [None, 0.0, -5.0])
+def test_s16_una_corrida_sin_medir_borra_el_valor_visible(diametro):
+    """`diametro` nulo o no positivo olvida la estimación también en la UI.
+
+    Es el path «nada medido» de S15: el ítem no puede seguir anunciando un
+    diámetro que la corrida acaba de rechazar.
+    """
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    ventana.row_diametro.ajuste.value = 853.3
+    controlador.estado_diametro.registrar_detectado(853.3)
+
+    resultado = controlador._actualizar_diametro_detectado(diametro)
+
+    assert controlador.estado_diametro.detectado is None
+    assert ventana.row_diametro.ajuste.value == 0.0
+    assert controlador.estado_diametro.valor_visible() == 0.0
+    assert ventana.row_diametro.subtitle == "Se estima al procesar"
+    assert resultado is False
+
+
+def test_s16_un_valor_manual_no_se_pisa_aunque_la_corrida_no_mida():
+    """Con un diámetro declarado por el operador el campo se respeta.
+
+    Se olvida la estimación interna, pero reescribir el campo borraría la
+    decisión del operador; el subtítulo sí se actualiza siempre.
+    """
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    controlador.estado_diametro.declarar_usuario(20.0)
+    ventana.row_diametro.ajuste.value = 20.0
+    controlador.estado_diametro.registrar_detectado(853.3)
+
+    resultado = controlador._actualizar_diametro_detectado(None)
+
+    assert controlador.estado_diametro.detectado is None
+    assert ventana.row_diametro.ajuste.value == 20.0
+    assert controlador.estado_diametro.valor_visible() == 20.0
+    assert ventana.row_diametro.subtitle == (
+        "Manual: 20.0 px (se omite la estimación)"
+    )
+    assert resultado is False
+
+
+def test_s16_un_valor_manual_sobrevive_a_un_diametro_estimado():
+    """`es_manual` protege el campo también cuando llega una estimación nueva."""
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    controlador.estado_diametro.declarar_usuario(20.0)
+    ventana.row_diametro.ajuste.value = 20.0
+
+    resultado = controlador._actualizar_diametro_detectado(42.5)
+
+    assert controlador.estado_diametro.detectado == 42.5
+    assert ventana.row_diametro.ajuste.value == 20.0
+    assert ventana.row_diametro.subtitle == (
+        "Manual: 20.0 px (se omite la estimación)"
+    )
+    assert resultado is False
