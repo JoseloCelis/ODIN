@@ -24,6 +24,7 @@ from gi.repository import Gdk, GLib
 
 from odin.Ajustes import MedicionTrazo
 from odin.bootstrap import StartupLogger, run_bootstrap
+from odin.controllers import main_controller
 from odin.utils.salida_mediciones import Procedencia, nombre_sugerido
 from odin.views import main_window as modulo_vista
 from odin.views.main_window import OdinMainWindow
@@ -98,7 +99,9 @@ def test_la_accion_se_habilita_cuando_hay_medicion() -> None:
     assert _accion(win).get_enabled() is True
 
 
-def test_al_elegir_otra_imagen_la_accion_vuelve_a_insensible() -> None:
+def test_al_elegir_otra_imagen_la_accion_vuelve_a_insensible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """La medición anterior era de otra imagen: sin medición para esta (S10)."""
     win = _ventana()
     _medir(win)
@@ -109,8 +112,9 @@ def test_al_elegir_otra_imagen_la_accion_vuelve_a_insensible() -> None:
     # la recibe; sólo importa que el controlador olvide la medición vieja.
     win.controller.handle = SimpleNamespace(
         load_GrayImage=lambda _ctrl, _ruta: (False, "ok", np.zeros((4, 4))),
-        matriz_a_pixbuf=lambda _matriz: None,
     )
+    # T1: la conversión ya no cuelga de `handle`; se simula sobre el controlador.
+    monkeypatch.setattr(main_controller, "matriz_a_pixbuf", lambda _matriz: None)
     win.mostrar_alerta = lambda *_a, **_k: None
     win.image_container = SimpleNamespace(cargar_imagen=lambda _pixbuf: None)
 
@@ -195,7 +199,9 @@ def test_sin_medicion_no_se_abre_el_dialogo(
 # --- R4: una corrida sin medición no deja la de la anterior ----------------
 
 
-def test_tras_una_corrida_sin_medicion_el_item_vuelve_a_insensible() -> None:
+def test_tras_una_corrida_sin_medicion_el_item_vuelve_a_insensible(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """R4: la medición de la corrida anterior no sobrevive a una corrida que
     no midió (S10). La corrida real termina en fallo reportado —Hough no
     encuentra rectas— y deja el menú sin nada exportable.
@@ -213,7 +219,8 @@ def test_tras_una_corrida_sin_medicion_el_item_vuelve_a_insensible() -> None:
     ceros = np.zeros((12, 12))
     bordes = np.zeros((12, 12))
     bordes[2, 3] = 1.0
-    controlador.handle = SimpleNamespace(matriz_a_pixbuf=lambda _matriz: None)
+    # T1: la conversión se simula en su nuevo punto de inyección.
+    monkeypatch.setattr(main_controller, "matriz_a_pixbuf", lambda _matriz: None)
     controlador.kernelSeparable = SimpleNamespace(
         DerivGauss=lambda _img, _sigma: (ceros, ceros)
     )

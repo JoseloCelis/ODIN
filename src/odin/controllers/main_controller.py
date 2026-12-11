@@ -35,6 +35,7 @@ from ..utils.salida_mediciones import (
     escribir_lineas_xlsx,
     nombre_sugerido,
 )
+from ..views.pixbuf import matriz_a_pixbuf
 from .plan_geometria import (
     GEOMETRIA_POR_OPCION,
     ORIGEN_AUTOMATICO,
@@ -246,7 +247,7 @@ class OdinController:
                     self, self.ruta_imagen
                 )
                 self.main_window.image_loaded = self.image_loaded
-                pixbuff = self.handle.matriz_a_pixbuf(self.image_loaded)
+                pixbuff = matriz_a_pixbuf(self.image_loaded)
                 self.main_window.mostrar_alerta("Mensaje Imagen", message, is_error)
                 if hasattr(self.main_window.image_container, "cargar_imagen"):
                     self.main_window.image_container.cargar_imagen(pixbuff)
@@ -294,7 +295,7 @@ class OdinController:
         try:
             registro.debug("Hilo secundario: Iniciando convoluciones...")
             resultadosProcesamiento = {}
-            resultadosProcesamiento["inicial"] = self.handle.matriz_a_pixbuf(
+            resultadosProcesamiento["inicial"] = matriz_a_pixbuf(
                 self.current_image
             )
             Gx, Gy = self.kernelSeparable.DerivGauss(
@@ -312,19 +313,19 @@ class OdinController:
                 int(np.sum(DetectedEdges > 0)),
             )
 
-            resultadosProcesamiento["gx"] = self.handle.matriz_a_pixbuf(Gx)
-            resultadosProcesamiento["gy"] = self.handle.matriz_a_pixbuf(Gy)
-            resultadosProcesamiento["mag"] = self.handle.matriz_a_pixbuf(MG)
-            resultadosProcesamiento["maximos"] = self.handle.matriz_a_pixbuf(
+            resultadosProcesamiento["gx"] = matriz_a_pixbuf(Gx)
+            resultadosProcesamiento["gy"] = matriz_a_pixbuf(Gy)
+            resultadosProcesamiento["mag"] = matriz_a_pixbuf(MG)
+            resultadosProcesamiento["maximos"] = matriz_a_pixbuf(
                 GNMaxS
             )
-            resultadosProcesamiento["bordesdebiles"] = self.handle.matriz_a_pixbuf(
+            resultadosProcesamiento["bordesdebiles"] = matriz_a_pixbuf(
                 LowE
             )
-            resultadosProcesamiento["bordesfuertes"] = self.handle.matriz_a_pixbuf(
+            resultadosProcesamiento["bordesfuertes"] = matriz_a_pixbuf(
                 HighE
             )
-            resultadosProcesamiento["bordes"] = self.handle.matriz_a_pixbuf(
+            resultadosProcesamiento["bordes"] = matriz_a_pixbuf(
                 DetectedEdges
             )
 
