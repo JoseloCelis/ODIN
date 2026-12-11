@@ -7,11 +7,13 @@ Funciones activas (en producción):
     - hough_circles_vectorizado(im_binary, r, thres, dist)
     - mejor_centro(x0, y0, acumulador)
     - estimar_radio(im_binary, r_min, r_max, paso, thres, dist,
-                    separacion_px)
+                    separacion_px, indices)
     - estimar_radio_dominante(im_binary, r0, fraccion_min,
                               paso_grueso_rel, candidatos, paso_fino,
-                              thres, dist)
+                              thres, dist, cronometro)
 """
+
+from contextlib import nullcontext
 
 import numpy as np
 from typing import Any
@@ -35,6 +37,104 @@ UMBRAL_AMBIGUEDAD = 0.5
 SEPARACION_AMBIGUEDAD_PX = 6.0
 
 
+def _validar_thres_y_dist(thres: float, dist: float) -> None:
+    """Contrato de `hough_circles_vectorizado`, compartido con el barrido.
+
+    `thres` y `dist` no intervienen en el voto —sólo filtran picos—, pero
+    validarlos es parte del contrato: el barrido los validaba de rebote al
+    llamar a `hough_circles_vectorizado`, y esa comprobación no se pierde
+    cuando el barrido deja de pedirle los picos (#191).
+    """
+    if dist < 10:
+        raise ValueError("HOUGHCIRCLE:: dist debe ser mayor o igual a 10 px")
+
+    if thres < 0.5:
+        raise ValueError("HOUGHCIRCLE:: thres debe ser mayor o igual a 0.5")
+
+
+def _etapa(cronometro: Any | None, nombre: str) -> Any:
+    """Etapa del cronómetro, o un bloque neutro cuando no hay cronómetro.
+
+    El cronómetro entra por pato —sólo se le pide `.etapa(nombre)` como
+    manejador de contexto— porque `models/` no importa `utils/` (AGENTS.md
+    §6.1). Así el desglose de la etapa ⑦ lo informa el mismo
+    `CronometroEtapas` del controlador sin acoplar el modelo a la
+    instrumentación.
+    """
+    if cronometro is None:
+        return nullcontext()
+    return cronometro.etapa(nombre)
+
+
+def _indices_borde(im_binary: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Índices `(y, x)` de los píxeles de borde, en orden de barrido.
+
+    El barrido de radios lo calcula UNA vez y lo reutiliza en cada radio: el
+    conjunto de bordes no cambia con el radio, y recalcularlo en cada paso
+    recorría la imagen completa ~80 veces por corrida (#191).
+    """
+    return np.nonzero(im_binary)
+
+
+def _acumulador(
+    im_binary: np.ndarray,
+    r: float,
+    indices: tuple[np.ndarray, np.ndarray] | None = None,
+) -> np.ndarray:
+    """Acumulador de votos del radio `r`, de tamaño completo de la imagen.
+
+    Única fuente del voto de Hough: la usan `hough_circles_vectorizado` (que
+    además busca los picos) y el barrido de radios (que sólo necesita el
+    máximo). Tener dos copias de esta cuenta sería tener dos verdades sobre la
+    misma matemática.
+
+    `im_binary` debe ser booleana ya; el llamador la normaliza una vez para no
+    copiar 15 Mpx en cada uno de los ~80 pasos del barrido.
+    """
+    if im_binary.size == 0:
+        return np.zeros(im_binary.shape, dtype=int)
+
+    num_row, num_col = im_binary.shape
+    if indices is None:
+        indices = _indices_borde(im_binary)
+    y_index, x_index = indices
+
+    theta = np.deg2rad(np.arange(0, 360))
+    cos_t = np.cos(theta)
+    sin_t = np.sin(theta)
+
+    a = np.round(x_index[:, None] - (r * cos_t)).astype(int)
+    b = np.round(y_index[:, None] - (r * sin_t)).astype(int)
+
+    valid_mask = (a >= 0) & (a < num_col) & (b >= 0) & (b < num_row)
+    a_valid = a[valid_mask]
+    b_valid = b[valid_mask]
+
+    # `np.bincount` sobre el índice aplanado en vez de `np.add.at`: la suma de
+    # votos enteros es conmutativa, así el acumulador sale idéntico, y la ufunc
+    # sin buffer de `np.add.at` era el paso más caro del barrido (#191).
+    lineales = b_valid * num_col + a_valid
+    conteo = np.bincount(lineales, minlength=num_row * num_col)
+    # `copy=False`: el acumulador es un arreglo de 15 Mpx y en esta plataforma
+    # `np.int_` ya es `int64`, así que el molde no copia. En una plataforma
+    # donde `int` fuera de 32 bits, moldea sin cambiar el resultado.
+    return conteo.reshape(num_row, num_col).astype(np.int_, copy=False)
+
+
+def _pico_maximo(
+    im_binary: np.ndarray,
+    r: float,
+    indices: tuple[np.ndarray, np.ndarray] | None = None,
+) -> int:
+    """Votos del centro más votado para el radio `r`.
+
+    El barrido de radios sólo consume este entero del acumulador. Buscar todos
+    los picos —`maximum_filter` sobre 15 Mpx más la máscara de picos— y tirarlos
+    era la mitad del costo de la etapa ⑦ (#191).
+    """
+    return int(_acumulador(im_binary, r, indices).max())
+
+
 def hough_circles_vectorizado(im_binary: np.ndarray, r: float, thres: float = 0.5, dist: float = 20) -> tuple[np.ndarray, np.ndarray, int, np.ndarray]:
     """
     Detecta círculos en una imagen binaria de bordes usando la Transformada
@@ -53,11 +153,7 @@ def hough_circles_vectorizado(im_binary: np.ndarray, r: float, thres: float = 0.
         n (int): Número de círculos detectados.
         accumulator (numpy.ndarray): Matriz de votación del espacio de Hough.
     """
-    if dist < 10:
-        raise ValueError("HOUGHCIRCLE:: dist debe ser mayor o igual a 10 px")
-
-    if thres < 0.5:
-        raise ValueError("HOUGHCIRCLE:: thres debe ser mayor o igual a 0.5")
+    _validar_thres_y_dist(thres, dist)
 
     if r <= 0:
         raise ValueError("HOUGHCIRCLE:: el radio debe ser mayor que 0 px")
@@ -71,29 +167,9 @@ def hough_circles_vectorizado(im_binary: np.ndarray, r: float, thres: float = 0.
         vacio = np.empty(0, dtype=int)
         return vacio, vacio, 0, np.zeros(im_binary.shape, dtype=int)
 
-    num_row, num_col = im_binary.shape
-
-    # 1. Encontrar los índices (y, x) de los píxeles que son bordes
-    y_index, x_index = np.nonzero(im_binary)
-
-    # 2. Vectorización: Precalcular el seno y coseno para ángulos de 0 a 359 grados
-    theta = np.deg2rad(np.arange(0, 360))
-    cos_t = np.cos(theta)
-    sin_t = np.sin(theta)
-
-    # 3. Broadcasting: Calcular (a, b) para TODOS los puntos y TODOS los
-    # ángulos a la vez
-    a = np.round(x_index[:, None] - (r * cos_t)).astype(int)
-    b = np.round(y_index[:, None] - (r * sin_t)).astype(int)
-
-    # 4. Filtrar las coordenadas que caen fuera de los límites de la imagen
-    valid_mask = (a >= 0) & (a < num_col) & (b >= 0) & (b < num_row)
-    a_valid = a[valid_mask]
-    b_valid = b[valid_mask]
-
-    # 5. Llenar el acumulador de forma vectorizada
-    accumulator = np.zeros((num_row, num_col), dtype=int)
-    np.add.at(accumulator, (b_valid, a_valid), 1)
+    # 1-5. Acumulador de votos, construcción compartida con el barrido de
+    # radios (misma cuenta, una sola fuente).
+    accumulator = _acumulador(im_binary, r)
 
     # 6. Encontrar los picos locales (Reemplaza el bucle while de agrupación
     # de MATLAB)
@@ -133,7 +209,8 @@ def mejor_centro(x0: np.ndarray, y0: np.ndarray, acumulador: np.ndarray) -> tupl
 
 
 def estimar_radio(im_binary: np.ndarray, r_min: float, r_max: float, paso: float = 2.0, thres: float = 0.99, dist: float = 20,
-                  separacion_px: float = SEPARACION_AMBIGUEDAD_PX) -> tuple[float, int, float]:
+                  separacion_px: float = SEPARACION_AMBIGUEDAD_PX,
+                  indices: tuple[np.ndarray, np.ndarray] | None = None) -> tuple[float, int, float]:
     """Estima el radio dominante barriendo la banda `[r_min, r_max]`.
 
     Devuelve `(radio, pico, ambiguedad)`:
@@ -172,9 +249,18 @@ def estimar_radio(im_binary: np.ndarray, r_min: float, r_max: float, paso: float
     if im_binary.size == 0 or not np.any(im_binary > 0):
         return 0.0, 0, 0.0
 
+    # `thres` y `dist` no entran en el voto: sólo filtran picos, y el barrido
+    # lee el máximo del acumulador. Se validan igual porque su contrato los
+    # validaba al pasar por `hough_circles_vectorizado` (#191).
+    _validar_thres_y_dist(thres, dist)
+
+    im_binary = np.asarray(im_binary, dtype=bool)
+    if indices is None:
+        indices = _indices_borde(im_binary)
+
     radios = np.arange(r_min, r_max + paso * 0.5, paso)
     picos = np.array([
-        int(hough_circles_vectorizado(im_binary, float(radio), thres, dist)[3].max())
+        _pico_maximo(im_binary, float(radio), indices)
         for radio in radios
     ])
 
@@ -190,7 +276,8 @@ def estimar_radio(im_binary: np.ndarray, r_min: float, r_max: float, paso: float
 
 
 def estimar_radio_dominante(im_binary: np.ndarray, r0: float, fraccion_min: float = 0.08, paso_grueso_rel: float = 0.02,
-                            candidatos: int = 2, paso_fino: float | None = None, thres: float = 0.99, dist: float = 20) -> tuple[float, int, float]:
+                            candidatos: int = 2, paso_fino: float | None = None, thres: float = 0.99, dist: float = 20,
+                            cronometro: Any | None = None) -> tuple[float, int, float]:
     """Estima el radio dominante de un recorte, holgado o ajustado.
 
     Barrido en dos escalas (spec hough-circles, R10):
@@ -207,10 +294,17 @@ def estimar_radio_dominante(im_binary: np.ndarray, r0: float, fraccion_min: floa
     Devuelve `(radio, pico, ambiguedad)` con el mismo contrato que
     `estimar_radio`. La ambigüedad se calcula entre estructuras ya refinadas y
     separadas, no entre radios vecinos.
+
+    `cronometro` es opcional y entra por pato (`.etapa(nombre)`): informa el
+    desglose interno del barrido como `⑦.1 Bordes del barrido`, `⑦.2 Barrido
+    grueso` y `⑦.3 Refinado fino` en la misma línea de tiempos del pipeline
+    (#191). Sin cronómetro, el barrido es idéntico.
     """
     r0 = float(r0)
     if not np.isfinite(r0) or r0 <= 0:
         raise ValueError("estimar_radio_dominante:: r0 debe ser mayor que 0")
+
+    _validar_thres_y_dist(thres, dist)
 
     r_max = r0
     r_min = max(4.0, fraccion_min * r0)
@@ -221,11 +315,16 @@ def estimar_radio_dominante(im_binary: np.ndarray, r0: float, fraccion_min: floa
     if paso_fino is None:
         paso_fino = max(1.0, min(4.0, paso_grueso / 5.0))
 
+    with _etapa(cronometro, "⑦.1 Bordes del barrido"):
+        mascara = np.asarray(im_binary, dtype=bool)
+        indices = _indices_borde(mascara)
+
     radios = np.arange(r_min, r_max + paso_grueso * 0.5, paso_grueso)
-    picos = np.array([
-        int(hough_circles_vectorizado(im_binary, float(radio), thres, dist)[3].max())
-        for radio in radios
-    ])
+    with _etapa(cronometro, "⑦.2 Barrido grueso"):
+        picos = np.array([
+            _pico_maximo(mascara, float(radio), indices)
+            for radio in radios
+        ])
 
     if picos.size == 0 or picos.max() <= 0:
         return 0.0, 0, 0.0
@@ -240,10 +339,14 @@ def estimar_radio_dominante(im_binary: np.ndarray, r0: float, fraccion_min: floa
             break
 
     refinados = []
-    for j in candidatos_idx:
-        bajo = max(r_min, radios[j] - paso_grueso)
-        alto = min(r_max, radios[j] + paso_grueso)
-        refinados.append(estimar_radio(im_binary, bajo, alto, paso_fino, thres, dist))
+    with _etapa(cronometro, "⑦.3 Refinado fino"):
+        for j in candidatos_idx:
+            bajo = max(r_min, radios[j] - paso_grueso)
+            alto = min(r_max, radios[j] + paso_grueso)
+            refinados.append(
+                estimar_radio(mascara, bajo, alto, paso_fino, thres, dist,
+                              indices=indices)
+            )
 
     refinados.sort(key=lambda salida: -salida[1])
 

@@ -116,7 +116,8 @@ class EstadoDiametro:
         return f"Detectado: {self.detectado:.1f} px"
 
 
-def resolver_radio(diametro_usuario: float | None, bordes: np.ndarray, r0: float, aprox_hough: Any) -> tuple[float, int, float, str]:
+def resolver_radio(diametro_usuario: float | None, bordes: np.ndarray, r0: float, aprox_hough: Any,
+                   cronometro: CronometroEtapas | None = None) -> tuple[float, int, float, str]:
     """Devuelve `(radio, pico, ambiguedad, origen)`.
 
     Un diámetro declarado por el usuario se usa tal cual y **omite** el
@@ -127,11 +128,17 @@ def resolver_radio(diametro_usuario: float | None, bordes: np.ndarray, r0: float
     del bootstrap bajo la clave `aproxHough`): se inyecta desde
     `bootstrap_result.modules.preprocesamiento` (spec odin-startup-structure)
     en lugar de que el controlador importe el módulo de algoritmo directamente.
+
+    `cronometro` es opcional y sólo viaja hasta el barrido para que informe su
+    desglose interno (`⑦.1`-`⑦.3`, #191): no cambia ninguna decisión ni el
+    origen del radio.
     """
     if diametro_usuario is not None and float(diametro_usuario) > 0:
         return float(diametro_usuario) / 2.0, 0, 0.0, "usuario"
 
-    radio, pico, ambiguedad = aprox_hough.estimar_radio_dominante(bordes, r0)
+    radio, pico, ambiguedad = aprox_hough.estimar_radio_dominante(
+        bordes, r0, cronometro=cronometro
+    )
     return radio, pico, ambiguedad, "automatico"
 
 
@@ -460,6 +467,7 @@ class OdinController:
                 DetectedEdges,
                 r0,
                 self.aproxHough,
+                cronometro,
             )
         if radio <= 0:
             self._reportar_fallo(

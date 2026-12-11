@@ -441,3 +441,100 @@ def test_resolver_radio_barre_cuando_no_hay_diametro_del_usuario():
     assert origen == "automatico"
     assert abs(radio - 40) <= 1.5
     assert pico > 0
+
+
+# ---------------------------------------------------------------------------
+# #191 — el barrido informa su desglose interno y comparte un solo acumulador
+# ---------------------------------------------------------------------------
+
+from contextlib import contextmanager
+
+from src.odin.utils.tiempos import CronometroEtapas
+
+
+class _CronometroFalso:
+    """Cronómetro mínimo: registra los nombres de etapa, sin medir tiempo."""
+
+    def __init__(self):
+        self.etapas = []
+
+    @contextmanager
+    def etapa(self, nombre):
+        self.etapas.append(nombre)
+        yield
+
+
+def test_191_el_barrido_informa_sus_tres_sub_etapas():
+    """S1: ⑦.1 bordes, ⑦.2 grueso y ⑦.3 fino, en ese orden y una vez cada una."""
+    bordes = _anillo(240, 120, 120, 40)
+    cronometro = _CronometroFalso()
+
+    estimar_radio_dominante(bordes, 120.0, cronometro=cronometro)
+
+    assert cronometro.etapas == [
+        "⑦.1 Bordes del barrido",
+        "⑦.2 Barrido grueso",
+        "⑦.3 Refinado fino",
+    ]
+
+
+def test_191_el_desglose_sale_en_el_informe_de_tiempos():
+    """S1: las sub-etapas aparecen en la misma línea que informa `resumen()`."""
+    bordes = _anillo(240, 120, 120, 40)
+    cronometro = CronometroEtapas()
+
+    estimar_radio_dominante(bordes, 120.0, cronometro=cronometro)
+
+    informe = cronometro.resumen()
+    for nombre in ("⑦.1 Bordes del barrido", "⑦.2 Barrido grueso", "⑦.3 Refinado fino"):
+        assert nombre in informe
+
+
+def test_191_el_barrido_funciona_sin_cronometro():
+    """S1: el cronómetro es opcional; sin él el barrido mide igual."""
+    bordes = _anillo(240, 120, 120, 40)
+
+    radio, pico, _ = estimar_radio_dominante(bordes, 120.0)
+
+    assert abs(radio - 40) <= 1.5
+    assert pico > 0
+
+
+def test_191_el_barrido_usa_el_mismo_acumulador_que_la_etapa_7():
+    """S2: la ruta magra devuelve el máximo del acumulador de la etapa ⑦."""
+    bordes = _anillo(240, 120, 120, 40)
+
+    _, _, _, acumulador = aproxHough(bordes, 40, 0.8)
+    _, pico, _ = estimar_radio(bordes, 40.0, 40.0, 1.0)
+
+    assert pico == int(acumulador.max())
+
+
+def test_191_los_indices_de_borde_se_pueden_reutilizar():
+    """S2: pasar los índices precalculados no altera el resultado del barrido."""
+    bordes = _anillo(240, 120, 120, 40)
+    indices = np.nonzero(np.asarray(bordes, dtype=bool))
+
+    sin_indices = estimar_radio(bordes, 10.0, 60.0, 5.0)
+    con_indices = estimar_radio(bordes, 10.0, 60.0, 5.0, indices=indices)
+
+    assert con_indices == sin_indices
+
+
+def test_191_el_barrido_conserva_la_validacion_de_thres_y_dist():
+    """S2: `thres` y `dist` no votan, pero su contrato los valida.
+
+    El barrido los validaba de rebote al pedirle los picos a
+    `hough_circles_vectorizado`. Al dejar de pedirlos, la comprobación se
+    perdería en silencio si no se llamara explícitamente.
+    """
+    bordes = _anillo(240, 120, 120, 40)
+
+    with pytest.raises(ValueError, match="thres"):
+        estimar_radio(bordes, 10.0, 60.0, 2.0, thres=0.1)
+    with pytest.raises(ValueError, match="dist"):
+        estimar_radio(bordes, 10.0, 60.0, 2.0, dist=5)
+    with pytest.raises(ValueError, match="thres"):
+        estimar_radio_dominante(bordes, 120.0, thres=0.1)
+    with pytest.raises(ValueError, match="dist"):
+        estimar_radio_dominante(bordes, 120.0, dist=5)
