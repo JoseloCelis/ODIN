@@ -77,3 +77,6 @@ log/
 
 # Salidas de medición locales (no se versionan)
 reports/output/
+
+# Codigo legacy de MATLAB (migrado al pipeline Python en #148; no se versiona)
+CodigoMatlab/
