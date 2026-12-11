@@ -1191,3 +1191,42 @@ def test_184_una_corrida_que_falla_tambien_registra_los_tiempos(
     # Falló antes del anillo: ⑧ no llegó a medirse y no se inventa.
     assert "⑧" not in linea
     assert ventana.exitos == 0
+
+
+def test_191_el_controlador_pasa_su_cronometro_al_barrido(monkeypatch, caplog):
+    """S1: el barrido recibe el MISMO cronómetro que informa la línea de tiempos.
+
+    El modelo ya prueba que emite `⑦.1`-`⑦.3` (`test_191_*` en la etapa 7); esto
+    prueba el cableado: si el controlador dejara de pasarlo, el desglose
+    desaparecería del informe sin que ninguna prueba del modelo lo note.
+    """
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    caplog.set_level(logging.INFO)
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+
+    llamada = modulos["aproxHough"].estimar_radio_dominante.call_args
+    assert llamada is not None
+    cronometro = llamada.kwargs.get("cronometro")
+    assert isinstance(cronometro, main_controller.CronometroEtapas)
+    # Es el mismo objeto que produjo la línea registrada: su resumen nombra la
+    # etapa ⑦ completa, que envuelve al barrido.
+    assert "⑦ Barrido de radio" in cronometro.resumen()
+    assert "⑦ Barrido de radio" in _linea_de_tiempos(caplog)
+
+
+def test_191_el_barrido_no_recibe_cronometro_sin_corrida_del_circulo(
+    monkeypatch,
+):
+    """S1: la rama de la recta no dispara el barrido ni su cronometraje."""
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_geometria(1)  # Recta
+    controlador._tarea_pesada_computacional()
+
+    modulos["aproxHough"].estimar_radio_dominante.assert_not_called()
