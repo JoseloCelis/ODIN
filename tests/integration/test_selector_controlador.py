@@ -177,7 +177,6 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
     bordes[9, 2] = 1.0
 
     handle = Mock()
-    handle.matriz_a_pixbuf = Mock(return_value=_pixbuf())
 
     modulos: dict[str, Mock] = {
         "kernelSeparable": Mock(
@@ -268,6 +267,19 @@ def _instalar_hilo_sincrono(monkeypatch: pytest.MonkeyPatch) -> None:
         main_controller,
         "threading",
         SimpleNamespace(Thread=_HiloSincrono),
+    )
+
+
+@pytest.fixture(autouse=True)
+def _conversion_a_pixbuf_falsa(monkeypatch: pytest.MonkeyPatch) -> None:
+    """T1: la conversión se simula en su nuevo punto de inyección.
+
+    `matriz_a_pixbuf` vive en `views/pixbuf.py` y el controlador la importa
+    directamente, así que el doble se instala sobre `main_controller`, no
+    sobre `handle.matriz_a_pixbuf`, que ya no existe.
+    """
+    monkeypatch.setattr(
+        main_controller, "matriz_a_pixbuf", Mock(return_value=_pixbuf())
     )
 
 

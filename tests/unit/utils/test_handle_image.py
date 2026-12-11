@@ -1,13 +1,17 @@
-"""Registro y recorte de `handleImage`.
+"""Registro, recorte y capa de `handleImage` (T1, T2; S1-S2).
 
-Cubre cuatro reglas:
+Cubre:
   R1. Las funciones del puente registran por `logging`, no por `print`.
   R2. El registro del recorte informa las dimensiones realmente procesadas.
   R3. `recortar_imagen` sin arrastre previo devuelve la imagen completa.
   R4. `on_drag_end` deriva la coordenada Y del eje Y, no del eje X.
+  R5. `matriz_a_pixbuf` vive en `views/pixbuf.py` y su contrato no cambia (T2).
+  R6. `handleImage` ya no importa GTK ni expone la conversión (S1).
 """
 
+import ast
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 import cv2 as cv
@@ -15,6 +19,7 @@ import numpy as np
 import pytest
 
 from src.odin.utils import handleImage
+from src.odin.views import pixbuf as modulo_pixbuf
 from src.odin.views.interactive_viewer import VisualizadorInteractivo
 
 
@@ -90,12 +95,95 @@ def test_load_gray_image_registra_sin_escribir_en_stdout(
 def test_matriz_a_pixbuf_registra_sin_escribir_en_stdout(capsys) -> None:
     matriz = np.zeros((10, 10), dtype=np.uint8)
 
-    pixbuf = handleImage.matriz_a_pixbuf(matriz)
+    pixbuf = modulo_pixbuf.matriz_a_pixbuf(matriz)
 
     salida = capsys.readouterr()
     assert salida.out == "", f"matriz_a_pixbuf escribió en stdout: {salida.out!r}"
     assert pixbuf is not None
     assert (pixbuf.get_width(), pixbuf.get_height()) == (10, 10)
+
+
+# --- T2: contrato de la conversión en su capa nueva (S1, S2) -------------
+
+
+def _contenido(pixbuf) -> np.ndarray:
+    """Píxeles del pixbuf como matriz (alto, ancho, 3), sin bytes de relleno."""
+    ancho, alto = pixbuf.get_width(), pixbuf.get_height()
+    rowstride = pixbuf.get_rowstride()
+    crudo = np.frombuffer(pixbuf.get_pixels(), dtype=np.uint8)
+    # El último relleno puede no estar presente: se recorta al último píxel.
+    util = crudo[: rowstride * (alto - 1) + ancho * 3]
+    return util.reshape(alto, rowstride)[:, : ancho * 3].reshape(alto, ancho, 3)
+
+
+def test_matriz_a_pixbuf_en_color_cumple_el_contrato() -> None:
+    """T2: la ubicación nueva fija dimensiones, canales y contenido (S2).
+
+    La ubicación vieja ya no existe (T1), así que el contrato se fija aquí
+    sobre una matriz conocida en lugar de comparar contra ella.
+    """
+    matriz = np.array(
+        [
+            [[10, 20, 30], [40, 50, 60], [70, 80, 90]],
+            [[100, 110, 120], [130, 140, 150], [160, 170, 180]],
+        ],
+        dtype=np.uint8,
+    )
+
+    pixbuf = modulo_pixbuf.matriz_a_pixbuf(matriz)
+
+    assert pixbuf is not None
+    assert (pixbuf.get_width(), pixbuf.get_height()) == (3, 2)
+    assert pixbuf.get_n_channels() == 3
+    assert pixbuf.get_has_alpha() is False
+    assert pixbuf.get_bits_per_sample() == 8
+    esperado = cv.cvtColor(matriz, cv.COLOR_BGR2RGB)
+    np.testing.assert_array_equal(_contenido(pixbuf), esperado)
+
+
+def test_matriz_a_pixbuf_en_gris_convierte_a_rgb() -> None:
+    """S2: una matriz de 2 dimensiones produce el mismo pixbuf RGB."""
+    matriz = np.arange(6, dtype=np.uint8).reshape(2, 3)
+
+    pixbuf = modulo_pixbuf.matriz_a_pixbuf(matriz)
+
+    assert pixbuf is not None
+    assert (pixbuf.get_width(), pixbuf.get_height()) == (3, 2)
+    assert pixbuf.get_n_channels() == 3
+    esperado = cv.cvtColor(matriz, cv.COLOR_GRAY2RGB)
+    np.testing.assert_array_equal(_contenido(pixbuf), esperado)
+
+
+def test_matriz_a_pixbuf_normaliza_una_matriz_flotante() -> None:
+    """El camino no-uint8 sigue normalizando a 0-255 antes de convertir."""
+    matriz = np.array([[0.0, 1.0], [0.0, 1.0]], dtype=np.float64)
+
+    pixbuf = modulo_pixbuf.matriz_a_pixbuf(matriz)
+
+    assert pixbuf is not None
+    esperado = np.array(
+        [[[0, 0, 0], [255, 255, 255]], [[0, 0, 0], [255, 255, 255]]],
+        dtype=np.uint8,
+    )
+    np.testing.assert_array_equal(_contenido(pixbuf), esperado)
+
+
+def test_handle_image_no_depende_de_gtk() -> None:
+    """S1: la utilidad no importa GTK ni reexporta la conversión (T1)."""
+    fuente = Path(handleImage.__file__).read_text(encoding="utf-8")
+    raices: set[str] = set()
+    for nodo in ast.walk(ast.parse(fuente)):
+        if isinstance(nodo, ast.Import):
+            raices.update(alias.name.split(".")[0] for alias in nodo.names)
+        elif isinstance(nodo, ast.ImportFrom) and nodo.module:
+            raices.add(nodo.module.split(".")[0])
+
+    assert "gi" not in raices, "handleImage importa GTK"
+    assert "GdkPixbuf" not in fuente, "handleImage menciona GdkPixbuf"
+    assert "GTK" not in fuente, "handleImage menciona GTK en código"
+    assert not hasattr(handleImage, "matriz_a_pixbuf"), (
+        "la conversión vive en views/pixbuf.py: no debe reexportarse desde utils"
+    )
 
 
 # --- R2: el registro informa lo procesado, no lo pedido -------------------
@@ -164,9 +252,10 @@ def test_volver_a_imagen_completa_anula_el_marco_del_recorte(imagen_gris) -> Non
 def test_recortar_imagen_no_escribe_el_marco_en_la_ventana(imagen_gris) -> None:
     """El marco es un dato del pipeline, no estado del widget (#137).
 
-    `handleImage` es el puente OpenCV ↔ GdkPixbuf: si escribe `xRecorte` en la
-    ventana, la vista se vuelve depósito del dato y el controlador lo relee con
-    `getattr`, donde «marco ausente» y «marco cero» son indistinguibles.
+    `handleImage` es el puente de carga y recorte de la imagen: si escribe
+    `xRecorte` en la ventana, la vista se vuelve depósito del dato y el
+    controlador lo relee con `getattr`, donde «marco ausente» y «marco cero»
+    son indistinguibles.
     """
     contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
     ventana = _ventana(imagen_gris, 1, contenedor)

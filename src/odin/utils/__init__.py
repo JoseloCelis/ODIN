@@ -1,5 +1,5 @@
 """
-Módulo de carga de imágenes (puente OpenCV ↔ GTK).
+Carga de imágenes y recorte: utilidades sin dependencias de GTK.
 """
 
 from . import handleImage as handle

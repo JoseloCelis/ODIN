@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from src.odin.controllers import main_controller
-from src.odin.utils import handleImage
+from src.odin.views import pixbuf as modulo_pixbuf
 
 RAIZ = Path(__file__).resolve().parents[3]
 
@@ -51,7 +51,8 @@ def _controlador(ventana: _VentanaFalsa):
     cero = np.zeros((4, 4))
     ctrl.main_window = ventana
     ctrl.current_image = np.zeros((4, 4))
-    ctrl.handle = types.SimpleNamespace(matriz_a_pixbuf=lambda a: a)
+    # T1: la conversión ya no cuelga de `handle`; se simula sobre el controlador.
+    ctrl.handle = types.SimpleNamespace()
     ctrl.kernelSeparable = types.SimpleNamespace(
         DerivGauss=lambda *_a, **_k: (cero, cero)
     )
@@ -79,6 +80,8 @@ def test_el_hilo_de_fondo_no_toca_widgets(monkeypatch):
             Error=Exception,
         ),
     )
+    # T1: la conversión vive en `views/pixbuf.py` y se simula en el controlador.
+    monkeypatch.setattr(main_controller, "matriz_a_pixbuf", lambda a: a)
     ctrl = _controlador(ventana)
 
     hilo = threading.Thread(target=ctrl._tarea_pesada_computacional)
@@ -133,14 +136,20 @@ def test_matriz_a_pixbuf_produce_solo_datos():
     `GdkPixbuf.Pixbuf` es un buffer de CPU refcontado, no un widget ni una
     textura de GPU: crearlo fuera del hilo principal es seguro y mantiene la
     conversión pesada lejos de la UI. `Gdk.Texture` y `set_paintable` sí exigen
-    el hilo principal, y viven en la vista.
+    el hilo principal, y viven en la vista. Desde T1 la función vive en
+    `views/pixbuf.py` y esta aserción la inspecciona ahí.
     """
-    arbol = ast.parse(inspect.getsource(handleImage.matriz_a_pixbuf))
+    arbol = ast.parse(inspect.getsource(modulo_pixbuf.matriz_a_pixbuf))
     atributos = {n.attr for n in ast.walk(arbol) if isinstance(n, ast.Attribute)}
     cualificados = {
         f"{n.value.id}.{n.attr}"
         for n in ast.walk(arbol)
         if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
+    }
+    llamadas = {
+        n.func.id
+        for n in ast.walk(arbol)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
     }
 
     # Se inspeccionan los accesos reales, no el texto: el docstring nombra esas
@@ -151,3 +160,4 @@ def test_matriz_a_pixbuf_produce_solo_datos():
     assert any(n.startswith("GdkPixbuf.") for n in cualificados), (
         "debe seguir produciendo un objeto de datos"
     )
+    assert "print" not in llamadas, "la conversión no debe escribir en stdout"
