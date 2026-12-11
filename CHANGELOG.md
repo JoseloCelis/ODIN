@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.4](https://github.com/JoseloCelis/ODIN/compare/v0.13.3...v0.13.4) (2026-12-11)
+
+
+### Performance Improvements
+
+* **circulo:** desglosar y acelerar el barrido de radio de la etapa ⑦ ([2fd3b11](https://github.com/JoseloCelis/ODIN/commit/2fd3b117abd41a835600e3ded6dfdded4eb9d31f)), closes [#191](https://github.com/JoseloCelis/ODIN/issues/191)
+* **circulo:** reusar el buffer del índice aplanado y probar el caché ([4733ea1](https://github.com/JoseloCelis/ODIN/commit/4733ea168fcea67b151aa75d589c6408f70542af))
+
 ## [0.13.3](https://github.com/JoseloCelis/ODIN/compare/v0.13.2...v0.13.3) (2026-12-11)
 
 
