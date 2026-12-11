@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.3](https://github.com/JoseloCelis/ODIN/compare/v0.13.2...v0.13.3) (2026-12-11)
+
+
+### Performance Improvements
+
+* **tiempos:** medir e informar la duración de cada etapa del pipeline ([ddc5897](https://github.com/JoseloCelis/ODIN/commit/ddc5897efb0918aab4fc83ea5ec3a4b75ae6082f)), closes [#184](https://github.com/JoseloCelis/ODIN/issues/184)
+
 ## [0.13.2](https://github.com/JoseloCelis/ODIN/compare/v0.13.1...v0.13.2) (2026-12-11)
 
 
