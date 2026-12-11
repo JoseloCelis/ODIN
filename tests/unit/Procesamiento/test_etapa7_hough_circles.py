@@ -521,6 +521,20 @@ def test_191_los_indices_de_borde_se_pueden_reutilizar():
     assert con_indices == sin_indices
 
 
+def test_191_el_cache_de_indices_se_usa_de_verdad():
+    """El caché se consume: si se ignorara, esto devolvería el mismo resultado.
+
+    El test anterior sólo compara dos caminos que coinciden, así que pasaría
+    igual si `indices` se descartara. Índices de otra imagen tienen que cambiar
+    el resultado; que degeneren a cero es la prueba de que se usaron.
+    """
+    bordes = _anillo(240, 120, 120, 40)
+    ajenos = np.nonzero(np.zeros_like(bordes, dtype=bool))
+
+    assert estimar_radio(bordes, 10.0, 60.0, 5.0) != (0.0, 0, 0.0)
+    assert estimar_radio(bordes, 10.0, 60.0, 5.0, indices=ajenos) == (0.0, 0, 0.0)
+
+
 def test_191_el_barrido_conserva_la_validacion_de_thres_y_dist():
     """S2: `thres` y `dist` no votan, pero su contrato los valida.
 

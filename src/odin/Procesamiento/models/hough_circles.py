@@ -120,7 +120,12 @@ def _acumulador(
     # `np.bincount` sobre el índice aplanado en vez de `np.add.at`: la suma de
     # votos enteros es conmutativa, así el acumulador sale idéntico, y la ufunc
     # sin buffer de `np.add.at` era el paso más caro del barrido (#191).
-    lineales = b_valid * num_col + a_valid
+    # `b_valid` se reusa como buffer del índice aplanado en vez de crear un
+    # tercer arreglo: es una copia local que nadie más lee, y con bordes densos
+    # el temporal extra son cientos de MB de pico.
+    lineales = b_valid
+    lineales *= num_col
+    lineales += a_valid
     conteo = np.bincount(lineales, minlength=num_row * num_col)
     # `np.bincount` siempre devuelve `int64`; `np.int_` sólo es de 64 bits en las
     # plataformas de 64 bits. Con `copy=False` ahí el molde no copia, y donde
