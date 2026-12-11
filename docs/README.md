@@ -33,6 +33,7 @@ regla: es por eso que no existe.
 | Qué buscas | Dónde está |
 |------------|------------|
 | Empezar a desarrollar | `docs/development/` |
+| **El proceso ODD y el formato del documento de feature** | **`docs/development/odd.md`** |
 | Entender la arquitectura | `docs/architecture/` |
 | Referencia de la API pública | `docs/api/` |
 | Specs del pipeline (9 etapas) | `docs/specs/` |
