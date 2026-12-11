@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.13.1](https://github.com/JoseloCelis/ODIN/compare/v0.13.0...v0.13.1) (2026-12-11)
+
+
+### Code Refactoring
+
+* **ui:** quitar el polígono no implementado y la fila muerta del recorte ([77e1b03](https://github.com/JoseloCelis/ODIN/commit/77e1b031ea23f8c291f37d11a4893d61ca1bcc01))
+* **ui:** quitar el polígono no implementado y la fila muerta del recorte ([992fe23](https://github.com/JoseloCelis/ODIN/commit/992fe2305db057d27d0d7c164a6d5ecc13c7fc37))
+* **vista:** dejar una sola definición del visor interactivo ([#178](https://github.com/JoseloCelis/ODIN/issues/178)) ([e314cec](https://github.com/JoseloCelis/ODIN/commit/e314cec6a1d2b6cd0ae57d557cbbd7e4800ac598))
+
 ## [0.13.0](https://github.com/JoseloCelis/ODIN/compare/v0.12.0...v0.13.0) (2026-12-10)
 
 
