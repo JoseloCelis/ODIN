@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.2](https://github.com/JoseloCelis/ODIN/compare/v0.13.1...v0.13.2) (2026-12-11)
+
+
+### Code Refactoring
+
+* **vista:** mover la conversión a pixbuf a la capa de presentación ([#182](https://github.com/JoseloCelis/ODIN/issues/182)) ([fb3bf47](https://github.com/JoseloCelis/ODIN/commit/fb3bf472b5fd4fbfa07ced5e3d3241b5998e698d))
+
 ## [0.13.1](https://github.com/JoseloCelis/ODIN/compare/v0.13.0...v0.13.1) (2026-12-11)
 
 
