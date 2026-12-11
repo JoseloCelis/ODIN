@@ -168,6 +168,30 @@ def test_matriz_a_pixbuf_normaliza_una_matriz_flotante() -> None:
     np.testing.assert_array_equal(_contenido(pixbuf), esperado)
 
 
+def test_matriz_a_pixbuf_matriz_no_contigua_no_corrompe() -> None:
+    """S2: una matriz no contigua (vista con stride propio) no corrompe el pixbuf.
+
+    El cálculo del rowstride usa `matriz_rgb.strides[0]`, que es correcto para
+    cualquier disposición de memoria. Como `matriz_a_pixbuf` copia la entrada,
+    el contenido resultante coincide con `cv.cvtColor` de la matriz vista.
+    """
+    base = np.arange(30, dtype=np.uint8).reshape(2, 5, 3)
+    # Vista no contigua: solo las 3 primeras columnas de cada fila.
+    # strides[0] de la vista = 15, mientras que shape[1]*shape[2] = 9.
+    vista = base[:, :3, :]
+    assert vista.strides[0] != vista.shape[1] * vista.shape[2]
+
+    pixbuf = modulo_pixbuf.matriz_a_pixbuf(vista)
+
+    assert pixbuf is not None
+    assert (pixbuf.get_width(), pixbuf.get_height()) == (3, 2)
+    assert pixbuf.get_n_channels() == 3
+    assert pixbuf.get_has_alpha() is False
+    assert pixbuf.get_bits_per_sample() == 8
+    esperado = cv.cvtColor(vista, cv.COLOR_BGR2RGB)
+    np.testing.assert_array_equal(_contenido(pixbuf), esperado)
+
+
 def test_handle_image_no_depende_de_gtk() -> None:
     """S1: la utilidad no importa GTK ni reexporta la conversión (T1)."""
     fuente = Path(handleImage.__file__).read_text(encoding="utf-8")
