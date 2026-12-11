@@ -12,6 +12,7 @@ sustituidos por dobles que registran llamadas, para verificar sin UI:
 4. La rama de círculo usa ⑦→⑧→⑨ y la de recta ⑩→⑪.
 """
 
+import logging
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -1108,3 +1109,85 @@ def test_s16_un_valor_manual_sobrevive_a_un_diametro_estimado():
         "Manual: 20.0 px (se omite la estimación)"
     )
     assert resultado is False
+
+
+# ---------------------------------------------------------------------------
+# #184 — el procesamiento registra la duración de cada etapa y el total
+# ---------------------------------------------------------------------------
+
+def _linea_de_tiempos(caplog: pytest.LogCaptureFixture) -> str:
+    """Devuelve la única línea del informe de tiempos de la corrida."""
+    lineas = [
+        registro.getMessage()
+        for registro in caplog.records
+        if "Tiempos por etapa" in registro.getMessage()
+    ]
+    assert len(lineas) == 1, lineas
+    return lineas[0]
+
+
+def test_184_la_rama_del_circulo_registra_las_etapas_y_el_total(
+    monkeypatch, caplog
+):
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    caplog.set_level(logging.INFO)
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+
+    linea = _linea_de_tiempos(caplog)
+    for etapa in (
+        "① DerivGauss",
+        "② MagFase",
+        "③ LinearInterpolation",
+        "④ Otsu",
+        "⑤ DobleThreshold",
+        "⑥ Histéresis",
+        "⑦ Barrido de radio",
+        "⑦ Acumulador de centros",
+        "⑧ Anillo",
+        "⑨ Ajuste LSC",
+    ):
+        assert etapa in linea, etapa
+    assert "total" in linea
+    # La rama de recta no corrió, así que no puede aparecer en el informe.
+    assert "⑩" not in linea
+
+
+def test_184_la_rama_de_la_recta_registra_sus_etapas(monkeypatch, caplog):
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    caplog.set_level(logging.INFO)
+
+    controlador.establecer_geometria(1)  # Recta
+    controlador._tarea_pesada_computacional()
+
+    linea = _linea_de_tiempos(caplog)
+    assert "⑩ Hough de rectas" in linea
+    assert "⑪" in linea
+    assert "⑨" not in linea
+
+
+def test_184_una_corrida_que_falla_tambien_registra_los_tiempos(
+    monkeypatch, caplog
+):
+    """Sin radio dominante la corrida no mide, pero el informe se registra."""
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    caplog.set_level(logging.INFO)
+    modulos["aproxHough"].estimar_radio_dominante = Mock(
+        return_value=(10.0, 5, 0.9)
+    )
+
+    controlador.establecer_geometria(0)  # Círculo
+    controlador._tarea_pesada_computacional()
+
+    linea = _linea_de_tiempos(caplog)
+    assert "⑦ Barrido de radio" in linea
+    # Falló antes del anillo: ⑧ no llegó a medirse y no se inventa.
+    assert "⑧" not in linea
+    assert ventana.exitos == 0

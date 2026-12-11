@@ -27,6 +27,7 @@ from ..Procesamiento import seleccionar_trazo_por_intensidad
 from ..Ajustes import medir_trazo
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
 from ..utils.recorte import Recorte
+from ..utils.tiempos import CronometroEtapas
 from ..utils.salida_mediciones import (
     Procedencia,
     escribir_circulos_csv,
@@ -292,20 +293,31 @@ class OdinController:
             self._olvidar_medicion()
             GLib.idle_add(self.main_window._actualizar_export_sensible)
 
+        # #184: la corrida mide cada etapa y publica el informe al cerrar,
+        # también cuando falla. Sin medición, cualquier afirmación de
+        # rendimiento es una suposición.
+        cronometro = CronometroEtapas()
+
         try:
             registro.debug("Hilo secundario: Iniciando convoluciones...")
             resultadosProcesamiento = {}
             resultadosProcesamiento["inicial"] = matriz_a_pixbuf(
                 self.current_image
             )
-            Gx, Gy = self.kernelSeparable.DerivGauss(
-                self.current_image, self.main_window.sigma
-            )
-            MG, Tetha = self.MagnitudGradiente.MagFase(Gx, Gy)
-            GNMaxS = self.NonMaxSup.LinearInterpolation(MG, Gx, Gy, Tetha)
-            uOtsu, _uRosin = self.Otsu.umbralRosinYOtsu(GNMaxS, histo=True)
-            HighE, LowE = self.NonMaxSup.DobleThreshold(GNMaxS, uOtsu)
-            DetectedEdges = self.DoubleTh.EdgeTrack_Hyst(HighE, LowE)
+            with cronometro.etapa("① DerivGauss"):
+                Gx, Gy = self.kernelSeparable.DerivGauss(
+                    self.current_image, self.main_window.sigma
+                )
+            with cronometro.etapa("② MagFase"):
+                MG, Tetha = self.MagnitudGradiente.MagFase(Gx, Gy)
+            with cronometro.etapa("③ LinearInterpolation"):
+                GNMaxS = self.NonMaxSup.LinearInterpolation(MG, Gx, Gy, Tetha)
+            with cronometro.etapa("④ Otsu"):
+                uOtsu, _uRosin = self.Otsu.umbralRosinYOtsu(GNMaxS, histo=True)
+            with cronometro.etapa("⑤ DobleThreshold"):
+                HighE, LowE = self.NonMaxSup.DobleThreshold(GNMaxS, uOtsu)
+            with cronometro.etapa("⑥ Histéresis"):
+                DetectedEdges = self.DoubleTh.EdgeTrack_Hyst(HighE, LowE)
             registro.info(
                 "Bordes: %d fuertes, %d débiles, %d tras histéresis",
                 int(np.sum(HighE > 0)),
@@ -335,8 +347,9 @@ class OdinController:
                 self.main_window.mostrar_resultados, resultadosProcesamiento
             )
 
-            puntos_borde = puntos_de_borde(DetectedEdges)
-            plan, _evidencia = self._decidir_plan(puntos_borde)
+            with cronometro.etapa("Clasificación de geometría"):
+                puntos_borde = puntos_de_borde(DetectedEdges)
+                plan, _evidencia = self._decidir_plan(puntos_borde)
             registro.info("Geometría: %s", plan.detalle)
 
             # Criterio 3: sin decisión el pipeline se detiene mostrando ambos
@@ -353,9 +366,11 @@ class OdinController:
 
             # Criterio 4: las dos geometrías son ramas del mismo selector.
             if plan.geometria is Geometria.CIRCULO:
-                completado = self._rama_circulo(DetectedEdges, plan)
+                completado = self._rama_circulo(DetectedEdges, plan, cronometro)
             else:
-                completado = self._rama_recta(DetectedEdges, Gx, Gy, MG, puntos_borde, plan)
+                completado = self._rama_recta(
+                    DetectedEdges, Gx, Gy, MG, puntos_borde, plan, cronometro
+                )
 
             if completado:
                 GLib.idle_add(self.main_window.finalizar_proceso_exitoso)
@@ -368,6 +383,8 @@ class OdinController:
                 True,
             )
             GLib.idle_add(self.main_window.btn_procesar.set_sensitive, True)
+        finally:
+            registro.info(cronometro.resumen())
 
     def establecer_geometria(self, indice: int) -> None:
         """Fija la geometría a medir desde el selector de la vista.
@@ -428,17 +445,22 @@ class OdinController:
         GLib.idle_add(self.main_window.btn_procesar.set_sensitive, True)
 
     def _rama_circulo(
-        self, DetectedEdges: np.ndarray, plan: PlanGeometria
+        self,
+        DetectedEdges: np.ndarray,
+        plan: PlanGeometria,
+        cronometro: CronometroEtapas | None = None,
     ) -> bool:
         """Etapas ⑦→⑧→⑨: centro aproximado, anillo y ajuste de círculo."""
+        cronometro = cronometro or CronometroEtapas()
         alto, ancho = DetectedEdges.shape[:2]
         r0 = min(alto, ancho) / 2
-        radio, pico, ambiguedad, origen = resolver_radio(
-            self.estado_diametro.diametro_para_procesar(),
-            DetectedEdges,
-            r0,
-            self.aproxHough,
-        )
+        with cronometro.etapa("⑦ Barrido de radio"):
+            radio, pico, ambiguedad, origen = resolver_radio(
+                self.estado_diametro.diametro_para_procesar(),
+                DetectedEdges,
+                r0,
+                self.aproxHough,
+            )
         if radio <= 0:
             self._reportar_fallo(
                 plan, "No se pudo estimar el radio del círculo en el recorte."
@@ -465,12 +487,13 @@ class OdinController:
         if origen == "automatico":
             GLib.idle_add(self._actualizar_diametro_detectado, 2 * radio)
 
-        xRecortada, yRecortada, _n, accumulador = (
-            self.aproxHough.hough_circles_vectorizado(DetectedEdges, radio, 0.8)
-        )
-        centro = self.aproxHough.mejor_centro(
-            xRecortada, yRecortada, accumulador
-        )
+        with cronometro.etapa("⑦ Acumulador de centros"):
+            xRecortada, yRecortada, _n, accumulador = (
+                self.aproxHough.hough_circles_vectorizado(DetectedEdges, radio, 0.8)
+            )
+            centro = self.aproxHough.mejor_centro(
+                xRecortada, yRecortada, accumulador
+            )
         if centro is None:
             self._reportar_fallo(
                 plan, "La transformada de Hough no encontró centros."
@@ -486,25 +509,29 @@ class OdinController:
             ambiguedad,
         )
 
-        puntosFiltrados = self.circleFilter.find_circle(
-            DetectedEdges, radio, (centro[0], centro[1])
-        )
+        with cronometro.etapa("⑧ Anillo"):
+            puntosFiltrados = self.circleFilter.find_circle(
+                DetectedEdges, radio, (centro[0], centro[1])
+            )
 
-        # Etapa 8: la selección tiene que RODEAR el círculo.
-        anillo_ok, motivo = self.circleFilter.validar_anillo(
-            puntosFiltrados, (centro[0], centro[1])
-        )
-        if not anillo_ok:
-            self._reportar_fallo(plan, f"No se puede medir el círculo: {motivo}")
-            return False
+            # Etapa 8: la selección tiene que RODEAR el círculo.
+            anillo_ok, motivo = self.circleFilter.validar_anillo(
+                puntosFiltrados, (centro[0], centro[1])
+            )
+            if not anillo_ok:
+                self._reportar_fallo(
+                    plan, f"No se puede medir el círculo: {motivo}"
+                )
+                return False
 
-        x, y, radio_ajustado, pv = self.LSC.Circulo_simple(puntosFiltrados)
+        with cronometro.etapa("⑨ Ajuste LSC"):
+            x, y, radio_ajustado, pv = self.LSC.Circulo_simple(puntosFiltrados)
 
-        # T5: ya no descartamos el radio ajustado ni el pv. La cobertura se
-        # calcula con el centro del ajuste —el que se guarda— y con los puntos
-        # todavía en el marco del recorte: describe el círculo reportado, no
-        # el ancla de Hough con el que se buscó (S4).
-        cobertura, hueco = cobertura_angular(puntosFiltrados, (x, y))
+            # T5: ya no descartamos el radio ajustado ni el pv. La cobertura se
+            # calcula con el centro del ajuste —el que se guarda— y con los
+            # puntos todavía en el marco del recorte: describe el círculo
+            # reportado, no el ancla de Hough con el que se buscó (S4).
+            cobertura, hueco = cobertura_angular(puntosFiltrados, (x, y))
 
         # La medición se guarda en el marco de la imagen completa: centro y
         # puntos se trasladan juntos para que `MedicionCirculo` quede
@@ -573,9 +600,12 @@ class OdinController:
         MG: np.ndarray,  # Magnitud del gradiente
         puntos_borde: np.ndarray,
         plan: PlanGeometria,
+        cronometro: CronometroEtapas | None = None,
     ) -> bool:
         """Etapas ⑩→⑪: Hough de rectas y ajuste robusto."""
-        candidata = self.HoughLineas.hough_lineas(puntos_borde, DetectedEdges)
+        cronometro = cronometro or CronometroEtapas()
+        with cronometro.etapa("⑩ Hough de rectas"):
+            candidata = self.HoughLineas.hough_lineas(puntos_borde, DetectedEdges)
         if candidata is None:
             self._reportar_fallo(
                 plan, "La transformada de Hough no encontró rectas candidatas."
@@ -589,7 +619,8 @@ class OdinController:
         gx = Gx[puntos_borde[:, 1].astype(int), puntos_borde[:, 0].astype(int)]
         gy = Gy[puntos_borde[:, 1].astype(int), puntos_borde[:, 0].astype(int)]
         from odin.Ajustes import refinar_bordes_subpixel
-        puntos_refinados = refinar_bordes_subpixel(puntos_borde, gx, gy, MG)
+        with cronometro.etapa("⑪ Refinado subpíxel"):
+            puntos_refinados = refinar_bordes_subpixel(puntos_borde, gx, gy, MG)
 
         puntos_para_medir = puntos_refinados
         gx_para_medir = gx
@@ -600,12 +631,15 @@ class OdinController:
 
         # Orillas del trazo: máximos locales del perfil de rho en la dirección
         # de la candidata principal, a resolución de bin del acumulador.
-        rhos_picos, conteos_picos, semianchuras = picos_de_rho(puntos_borde, theta)
-        thetas_picos = np.full(rhos_picos.shape, theta)
-        # El par de mayor evidencia es el trazo principal: es el mismo criterio
-        # relativo que usa Hough para elegir candidata, y evita anclar en un
-        # borde exterior que no es orilla de trazo.
-        pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
+        with cronometro.etapa("⑪ Perfil de orillas"):
+            rhos_picos, conteos_picos, semianchuras = picos_de_rho(
+                puntos_borde, theta
+            )
+            thetas_picos = np.full(rhos_picos.shape, theta)
+            # El par de mayor evidencia es el trazo principal: es el mismo
+            # criterio relativo que usa Hough para elegir candidata, y evita
+            # anclar en un borde exterior que no es orilla de trazo.
+            pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
         # S9: la evidencia de Hough mide alineación, no intensidad, así que no
         # distingue una franja oscura de una clara —en 600mm todos los pares
         # consecutivos son franjas—. El trazo se elige por el contraste de su
@@ -639,9 +673,10 @@ class OdinController:
                 gy_para_medir = gy[mascara_par]
                 theta_para_medir = theta
 
-        medicion = medir_trazo(
-            puntos_para_medir, gx_para_medir, gy_para_medir, theta_para_medir
-        )
+        with cronometro.etapa("⑪ Medición del trazo"):
+            medicion = medir_trazo(
+                puntos_para_medir, gx_para_medir, gy_para_medir, theta_para_medir
+            )
 
         if medicion is not None:
             # En el marco de la imagen completa, como el círculo (S4): el
@@ -664,9 +699,10 @@ class OdinController:
         # Fallback: ajuste de una sola recta
         param_inicial = self.LineaRobusta.euc_space(rho, theta)
         try:
-            param_final, r, sobrevivientes = self.LineaRobusta.linea_robusta(
-                puntos_borde, param_inicial
-            )
+            with cronometro.etapa("⑪ Recta robusta (fallback)"):
+                param_final, r, sobrevivientes = self.LineaRobusta.linea_robusta(
+                    puntos_borde, param_inicial
+                )
         except ValueError as error:
             self._reportar_fallo(plan, f"No se pudo ajustar la recta: {error}")
             return False
