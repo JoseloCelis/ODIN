@@ -4,14 +4,13 @@ Dos niveles:
 
 1. **Datos reales (rápido)**: listas de bordes Gabor medidas sobre imágenes
    reales del servicio de micrometrología. Se ajusta el círculo directamente.
-2. **Imagen real de punta a punta (lento)**: `img100.bmp` recortada alrededor
-   del círculo real, pipeline ①→⑨ completo. Se activa con
-   `ODIN_TEST_LENTO=1` porque el pipeline en Python puro tarda ~20 s.
+2. **Imagen real de punta a punta (rápido desde #192)**: `img100.bmp`
+   recortada alrededor del círculo real, pipeline ①→⑨ completo. Corre en
+   ~2 s porque el barrido de radio pasó de 38-48 s a 2-4 s.
 
 Ambos se saltan si el dataset (`data/`, gitignorado) no está presente.
 """
 
-import os
 from pathlib import Path
 
 import numpy as np
@@ -68,7 +67,7 @@ def test_las_dos_implementaciones_coinciden_sobre_datos_reales(nombre, esperado)
 
 
 # ---------------------------------------------------------------------------
-# Imagen real de punta a punta (opt-in: ODIN_TEST_LENTO=1)
+# Imagen real de punta a punta (antes opt-in con ODIN_TEST_LENTO=1)
 # ---------------------------------------------------------------------------
 
 IMAGEN_REAL = BASE_DATOS / "img100.bmp"
@@ -77,10 +76,6 @@ ORIGEN_RECORTE = (2111, 1061)
 LADO_RECORTE = 1100
 
 
-@pytest.mark.skipif(
-    os.environ.get("ODIN_TEST_LENTO") != "1",
-    reason="pipeline completo lento; activar con ODIN_TEST_LENTO=1",
-)
 def test_pipeline_completo_sobre_imagen_real():
     """①→⑨ sobre `img100.bmp`: reproduce el círculo real medido.
 

@@ -74,7 +74,7 @@ python3 -m pytest tests -v
 En entorno sin servidor gráfico (CI / WSL):
 
 ```bash
-xvfb-run -a ODIN_TEST_LENTO=1 python3 -m pytest tests -q
+xvfb-run -a python3 -m pytest tests -q
 ```
 
 Smoke test de la UI:
