@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.5](https://github.com/JoseloCelis/ODIN/compare/v0.13.4...v0.13.5) (2026-12-11)
+
+
+### Bug Fixes
+
+* **visor:** rowstride de pixbuf por strides[0] ([#195](https://github.com/JoseloCelis/ODIN/issues/195)) ([e825bf2](https://github.com/JoseloCelis/ODIN/commit/e825bf2b7c5b23d86719e4c64a273031e02bf69e))
+
 ## [0.13.4](https://github.com/JoseloCelis/ODIN/compare/v0.13.3...v0.13.4) (2026-12-11)
 
 
