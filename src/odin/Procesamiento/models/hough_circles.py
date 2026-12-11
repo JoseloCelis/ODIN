@@ -72,6 +72,9 @@ def _indices_borde(im_binary: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     El barrido de radios lo calcula UNA vez y lo reutiliza en cada radio: el
     conjunto de bordes no cambia con el radio, y recalcularlo en cada paso
     recorría la imagen completa ~80 veces por corrida (#191).
+
+    El par vale para la imagen de la que se obtuvo y para ninguna otra: pasa
+    los de `im_binary` tal cual, sin recortar, reescalar ni reordenar.
     """
     return np.nonzero(im_binary)
 
@@ -87,6 +90,10 @@ def _acumulador(
     además busca los picos) y el barrido de radios (que sólo necesita el
     máximo). Tener dos copias de esta cuenta sería tener dos verdades sobre la
     misma matemática.
+
+    `indices` es el caché de `_indices_borde(im_binary)` para esa misma
+    imagen: si viene de otra —recortada, reescalada o con otro umbral— los
+    picos son silenciosamente falsos. Pasarlo sólo si es el mismo arreglo.
 
     `im_binary` debe ser booleana ya; el llamador la normaliza una vez para no
     copiar 15 Mpx en cada uno de los ~80 pasos del barrido.
@@ -115,9 +122,10 @@ def _acumulador(
     # sin buffer de `np.add.at` era el paso más caro del barrido (#191).
     lineales = b_valid * num_col + a_valid
     conteo = np.bincount(lineales, minlength=num_row * num_col)
-    # `copy=False`: el acumulador es un arreglo de 15 Mpx y en esta plataforma
-    # `np.int_` ya es `int64`, así que el molde no copia. En una plataforma
-    # donde `int` fuera de 32 bits, moldea sin cambiar el resultado.
+    # `np.bincount` siempre devuelve `int64`; `np.int_` sólo es de 64 bits en las
+    # plataformas de 64 bits. Con `copy=False` ahí el molde no copia, y donde
+    # `np.int_` es de 32 bits sí copia: el resultado es el mismo, el pico de
+    # memoria no.
     return conteo.reshape(num_row, num_col).astype(np.int_, copy=False)
 
 
