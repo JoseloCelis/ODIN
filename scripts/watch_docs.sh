@@ -14,7 +14,6 @@ WATCH_PATHS=(
     "$ROOT/design/system.md"
     "$ROOT/odd/specs"
     "$ROOT/odd/tasks"
-    "$ROOT/odd/prompts"
     "$ROOT/.kiro/specs"
 )
 

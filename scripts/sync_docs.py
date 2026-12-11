@@ -35,10 +35,8 @@ SYNC_MAP = [
      "specs",
      "Specs ODD absorbidos (*.md)"),
     (["odd/tasks"],
-     "odd/tasks",
+     "tasks",
      "Tasks ODD"),
-    # odd/prompts/ es fuente de verdad (tracked), no tiene espejo versionado
-    # en docs/odd/prompts/ (ignorado por .gitignore). No se espeja.
     ([".kiro/specs"],
      "specs-source",
      "Specs Kiro originales"),

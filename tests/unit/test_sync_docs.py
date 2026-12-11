@@ -101,3 +101,21 @@ def test_reporte_de_una_carpeta_sale_en_orden_alfabetico(tmp_path):
         "A  specs/media.md",
         "A  specs/zeta.md",
     ]
+
+
+def test_las_tasks_van_a_docs_tasks_y_no_a_docs_odd(tmp_path):
+    """El espejo se organiza por tipo: `odd/tasks` → `docs/tasks/`.
+
+    Un `docs/odd/tasks/` mezclaría dos criterios en el mismo árbol (el tipo y la
+    carpeta de origen) y es lo que había antes de esta convención.
+    """
+    raiz = _arbol(tmp_path)
+    origen = raiz / "odd" / "tasks"
+    origen.mkdir(parents=True)
+    (origen / "alfa.md").write_text("alfa\n", encoding="utf-8")
+
+    proc = _correr(raiz, "--check")
+
+    assert proc.returncode == 1
+    assert "  A  tasks/alfa.md" in proc.stdout
+    assert "odd/tasks" not in proc.stdout
