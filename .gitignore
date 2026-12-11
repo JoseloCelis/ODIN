@@ -77,3 +77,6 @@ MEMORY.md
 
 # Registro de ejecución de la aplicación (log/odin.log y rotados)
 log/
+
+# Salidas de medición locales (no se versionan)
+reports/output/
