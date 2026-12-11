@@ -49,6 +49,6 @@ def matriz_a_pixbuf(matriz_numpy: np.ndarray) -> GdkPixbuf.Pixbuf | None:
         bits_per_sample=8,
         width=matriz_rgb.shape[1],  # type: ignore[union-attr],
         height=matriz_rgb.shape[0],  # type: ignore[union-attr],
-        rowstride= matriz_rgb.shape[1]* matriz_rgb.shape[2]
+        rowstride= matriz_rgb.strides[0]
     )
     return pixbuff
