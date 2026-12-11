@@ -688,7 +688,7 @@ Si `Gdk.Display.get_default()` devuelve `None`:
 
 ### Fallo de VisualizadorInteractivo
 
-Si `handle.VisualizadorInteractivo()` lanza cualquier excepción en `MainWindow.__init__`:
+Si `VisualizadorInteractivo()` lanza cualquier excepción en `MainWindow.__init__`:
 - Se construye un `Gtk.Picture` de respaldo con las mismas propiedades de expansión.
 - Se emite `WINDOW_INIT | WARNING | VisualizadorInteractivo falló, usando Gtk.Picture como respaldo: <causa>`.
 - La construcción de widgets continúa normalmente.
