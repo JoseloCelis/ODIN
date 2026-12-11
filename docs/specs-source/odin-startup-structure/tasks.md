@@ -267,7 +267,7 @@ La implementación se divide en 8 fases principales que construyen progresivamen
     - _Requisitos: 4.3_
   
   - [x] 12.3 Implementar fallback para VisualizadorInteractivo
-    - Envolver construcción de `self.image_container = handle.VisualizadorInteractivo()` en try/except
+    - Envolver construcción de `self.image_container = VisualizadorInteractivo()` en try/except
     - Capturar cualquier excepción (no solo `NameError`)
     - En except:
       - Crear `Gtk.Picture` de respaldo con las mismas propiedades

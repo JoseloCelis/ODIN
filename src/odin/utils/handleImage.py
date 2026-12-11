@@ -97,8 +97,10 @@ def recortar_imagen(self: Any) -> Recorte | None:
         if self.image_loaded is None:
             return None
 
-        # Contrato de índice 0/1 (S3): 0 es «Imagen Completa» y no se recorta;
-        # cualquier otro valor (1, «Rectángulo») entra en el camino de arrastre.
+        # Contrato de índice 0/1 (S3): 0 es «Imagen Completa» y no se recorta.
+        # El valor 1 («Rectángulo») entra al camino de arrastre, pero sin arrastre
+        # registrado también devuelve la imagen completa (ver más abajo): es el
+        # mismo fallback de siempre, no un recorte vacío.
         if self.modo_recorte == 0:
             return _imagen_completa(self)
 
