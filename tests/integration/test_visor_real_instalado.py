@@ -76,14 +76,17 @@ def test_fallo_forzado_del_visor_cae_a_picture_con_error(monkeypatch) -> None:
     assert "fallo forzado" in texto
 
 
-def test_error_de_programacion_no_queda_atrapado(monkeypatch) -> None:
-    """Cierre #187: NameError/ImportError se propagan; el except no los atrapa."""
+@pytest.mark.parametrize("error_programacion", [NameError, ImportError])
+def test_error_de_programacion_no_queda_atrapado(
+    monkeypatch, error_programacion: type[Exception]
+) -> None:
+    """Cierre #187 + advisory R3: NameError e ImportError se propagan por igual."""
 
     class _VisorRoto:
         def __init__(self) -> None:
-            raise NameError("fallo de programación")
+            raise error_programacion("fallo de programación")
 
     monkeypatch.setattr(modulo_ventana, "VisualizadorInteractivo", _VisorRoto)
 
-    with pytest.raises(NameError):
+    with pytest.raises(error_programacion):
         _construir_ventana(io.StringIO())
