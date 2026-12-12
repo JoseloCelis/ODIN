@@ -338,6 +338,9 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         try:
             self.image_container = VisualizadorInteractivo()
+        except (NameError, ImportError):
+            # Errores de programación: no degradar en silencio, propagar.
+            raise
         except Exception as e:
             self.image_container = Gtk.Picture()
             self.image_container.set_hexpand(True)
@@ -346,9 +349,13 @@ class OdinMainWindow(Adw.ApplicationWindow):
             self.image_container.set_content_fit(Gtk.ContentFit.CONTAIN)
             self._logger.log(
                 "WINDOW_INIT",
-                "WARNING",
+                "ERROR",
                 f"VisualizadorInteractivo falló, usando Gtk.Picture como respaldo: "
                 f"{type(e).__name__}: {e}",
+            )
+            # Traza completa en log/odin.log (el mensaje de StartupLogger se trunca).
+            registro.exception(
+                "VisualizadorInteractivo falló; se usa Gtk.Picture de respaldo"
             )
 
         scroll_visualizador.set_child(self.image_container)

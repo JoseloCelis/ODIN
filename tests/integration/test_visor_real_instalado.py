@@ -18,8 +18,9 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 import pytest
-from gi.repository import Gdk
+from gi.repository import Gdk, Gtk
 
+import odin.views.main_window as modulo_ventana
 from odin.bootstrap import StartupLogger, run_bootstrap
 from odin.views.interactive_viewer import VisualizadorInteractivo
 from odin.views.main_window import OdinMainWindow
@@ -43,3 +44,46 @@ def test_la_ventana_instala_el_visor_interactivo_real() -> None:
         f"la ventana instaló {instalado.__module__}.{instalado.__name__} en lugar "
         "del visor interactivo real (fallback silencioso del except de main_window)"
     )
+
+
+def _construir_ventana(salida: io.StringIO) -> OdinMainWindow:
+    return OdinMainWindow(
+        application=None,
+        bootstrap_result=run_bootstrap("odin"),
+        logger=StartupLogger(salida),
+    )
+
+
+def test_fallo_forzado_del_visor_cae_a_picture_con_error(monkeypatch) -> None:
+    """Cierre #187: un fallo de construcción produce el fallback Y una línea ERROR."""
+
+    class _VisorRoto:
+        def __init__(self) -> None:
+            raise RuntimeError("fallo forzado de construcción")
+
+    monkeypatch.setattr(modulo_ventana, "VisualizadorInteractivo", _VisorRoto)
+
+    salida = io.StringIO()
+    win = _construir_ventana(salida)
+
+    assert type(win.image_container) is Gtk.Picture, (
+        "el fallo del visor no produjo el fallback a Gtk.Picture"
+    )
+    texto = salida.getvalue()
+    assert "WINDOW_INIT" in texto and "ERROR" in texto, (
+        f"no se emitió la línea ERROR de WINDOW_INIT: {texto!r}"
+    )
+    assert "fallo forzado" in texto
+
+
+def test_error_de_programacion_no_queda_atrapado(monkeypatch) -> None:
+    """Cierre #187: NameError/ImportError se propagan; el except no los atrapa."""
+
+    class _VisorRoto:
+        def __init__(self) -> None:
+            raise NameError("fallo de programación")
+
+    monkeypatch.setattr(modulo_ventana, "VisualizadorInteractivo", _VisorRoto)
+
+    with pytest.raises(NameError):
+        _construir_ventana(io.StringIO())
