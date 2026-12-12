@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.6](https://github.com/JoseloCelis/ODIN/compare/v0.13.5...v0.13.6) (2026-12-12)
+
+
+### Bug Fixes
+
+* **visor:** el except de main_window registra ERROR con traza y no atrapa errores de programación ([#199](https://github.com/JoseloCelis/ODIN/issues/199)) ([6c5289e](https://github.com/JoseloCelis/ODIN/commit/6c5289e1254e1af1fb09abd9178753d7b392990d))
+
 ## [0.13.5](https://github.com/JoseloCelis/ODIN/compare/v0.13.4...v0.13.5) (2026-12-11)
 
 
