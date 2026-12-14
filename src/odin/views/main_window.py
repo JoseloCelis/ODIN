@@ -742,6 +742,8 @@ def main(argv: list[str] | None = None) -> int:
         application_id="com.detectorDistancias.Odin",
     )
     exit_status = app.run(argv)
+    if app.error_arranque is not None:
+        return 1
     return exit_status
 
 
@@ -750,6 +752,11 @@ class ODINAdwaita(Adw.Application):
         super().__init__(**kwargs)
         self.bootstrap_result = bootstrap_result
         self.logger = logger
+        self.win: OdinMainWindow | None = None
+        # Issue #201: fallo fatal de arranque, ya reportado al usuario.
+        self.error_arranque: BaseException | None = None
+        self.ventana_error: Adw.ApplicationWindow | None = None
+        self.dialogo_error: Adw.AlertDialog | None = None
         self.connect('activate', self.on_activate)
 
     def on_activate(self, app: Adw.Application) -> None:
@@ -757,11 +764,19 @@ class ODINAdwaita(Adw.Application):
         validator = DisplayValidator(self.logger or StartupLogger())
         validator.validate()  # sys.exit(1) si falla
 
-        self.win = OdinMainWindow(
-            application=app,
-            bootstrap_result=self.bootstrap_result,
-            logger=self.logger,
-        )
+        try:
+            self.win = OdinMainWindow(
+                application=app,
+                bootstrap_result=self.bootstrap_result,
+                logger=self.logger,
+            )
+        except (NameError, ImportError) as error:
+            # #187/#201: un error de programación no se degrada a Gtk.Picture,
+            # pero tampoco puede propagarse fuera de `activate`: el diálogo que
+            # lo hace visible necesita el bucle principal vivo. Se reporta y la
+            # app termina con estado 1 sin construir la ventana.
+            self._reportar_error_fatal(error)
+            return
 
         # Logging de WINDOW_INIT completo
         if self.logger:
@@ -769,6 +784,55 @@ class ODINAdwaita(Adw.Application):
             self.logger.log_phase_complete("WINDOW_INIT", duracion_ms)
 
         self.win.present()
+
+    def _reportar_error_fatal(self, error: BaseException) -> None:
+        """Presenta el fallo de arranque en un diálogo modal real (issue #201).
+
+        La ventana principal no llegó a construirse, así que el modal necesita un
+        padre: se presenta sobre una ventana mínima que repite el mensaje, para
+        que el error siga visible si el compositor no muestra el modal.
+        """
+        detalle = f"{type(error).__name__}: {error}"
+        self.error_arranque = error
+
+        # stderr para el lanzamiento desde terminal; traza completa para el log.
+        sys.stderr.write(
+            f"[ODIN] WINDOW_INIT | ERROR | {detalle}\n"
+            "Acción recomendada: revise log/odin.log e informe el error.\n"
+        )
+        sys.stderr.flush()
+        if self.logger:
+            self.logger.log("WINDOW_INIT", "ERROR", detalle)
+        registro.exception("WINDOW_INIT fatal: la ventana no se pudo construir")
+
+        ventana = Adw.ApplicationWindow(
+            application=self, title="ODIN — error de arranque"
+        )
+        ventana.set_default_size(560, 320)
+        ventana.set_content(
+            Adw.StatusPage(
+                icon_name="dialog-error-symbolic",
+                title="No se pudo iniciar ODIN",
+                description=detalle,
+            )
+        )
+        self.ventana_error = ventana
+
+        dialogo = Adw.AlertDialog.new("No se pudo iniciar ODIN", detalle)
+        dialogo.add_response("cerrar", "Cerrar")
+        dialogo.set_close_response("cerrar")
+        dialogo.set_default_response("cerrar")
+        dialogo.connect("response", self._al_cerrar_error_fatal)
+        self.dialogo_error = dialogo
+
+        ventana.present()
+        dialogo.present(ventana)
+
+    def _al_cerrar_error_fatal(
+        self, _dialogo: Adw.AlertDialog, _respuesta: str
+    ) -> None:
+        """Cierra la app tras leer el fallo: no hay ventana principal que usar."""
+        self.quit()
 
 
 # Instanciar y ejecutar la aplicación solo al ejecutar el archivo directamente,
