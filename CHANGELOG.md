@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.7](https://github.com/JoseloCelis/ODIN/compare/v0.13.6...v0.13.7) (2026-12-14)
+
+
+### Bug Fixes
+
+* **visor:** mostrar el fallo fatal de arranque en un diálogo GTK real ([#201](https://github.com/JoseloCelis/ODIN/issues/201)) ([#203](https://github.com/JoseloCelis/ODIN/issues/203)) ([e736878](https://github.com/JoseloCelis/ODIN/commit/e736878808be453f3f5c7fa58d2995dcdb01161b))
+
 ## [0.13.6](https://github.com/JoseloCelis/ODIN/compare/v0.13.5...v0.13.6) (2026-12-12)
 
 
