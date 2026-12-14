@@ -18,7 +18,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 import pytest
-from gi.repository import Gdk, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 import odin.views.main_window as modulo_ventana
 from odin.bootstrap import StartupLogger, run_bootstrap
@@ -90,3 +90,36 @@ def test_error_de_programacion_no_queda_atrapado(
 
     with pytest.raises(error_programacion):
         _construir_ventana(io.StringIO())
+
+
+def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch) -> None:
+    """Issue #201: el fallo fatal se ve en pantalla, no sólo en el log.
+
+    La ventana principal no llega a construirse, así que la app debe presentar
+    un `Adw.AlertDialog` modal sobre una ventana mínima, dejar constancia en
+    stderr y en el registro, y terminar con estado ≠ 0 sin degradar el visor.
+    """
+
+    class _VisorRoto:
+        def __init__(self) -> None:
+            raise ImportError("dependencia rota del visor")
+
+    monkeypatch.setattr(modulo_ventana, "VisualizadorInteractivo", _VisorRoto)
+
+    app = modulo_ventana.ODINAdwaita(
+        bootstrap_result=run_bootstrap("odin"),
+        logger=StartupLogger(io.StringIO()),
+        application_id="com.detectorDistancias.Odin",
+    )
+    app.register(None)
+    app.activate()
+
+    assert isinstance(app.error_arranque, ImportError), (
+        f"on_activate no registró el error de arranque: {app.error_arranque!r}"
+    )
+    assert isinstance(app.dialogo_error, Adw.AlertDialog), (
+        f"no se presentó un Adw.AlertDialog real: {app.dialogo_error!r}"
+    )
+    assert isinstance(app.ventana_error, Adw.ApplicationWindow), (
+        "el diálogo modal no tiene ventana padre presentada"
+    )
