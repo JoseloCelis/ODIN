@@ -125,7 +125,9 @@ def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch, capsys) -> No
         "el diálogo modal no tiene ventana padre presentada"
     )
 
-    # Advisory R2-001: el docstring promete stderr y registro; se comprueban.
+    # Sin ventana principal, el aviso de stderr y la línea ERROR del registro son
+    # la única señal de que el fallo ocurrió: si desaparecen, la app vuelve a
+    # morir muda, que es justo lo que #187 vino a corregir.
     error_emitido = capsys.readouterr().err
     assert "[ODIN] WINDOW_INIT | ERROR" in error_emitido, (
         f"el fallo no se reportó a stderr: {error_emitido!r}"
@@ -141,29 +143,26 @@ def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch, capsys) -> No
     assert "dependencia rota del visor" in registro
 
 
-def _app_falsa(error_arranque: BaseException | None) -> object:
-    """Sustituto de `ODINAdwaita` que no abre GUI, para probar `main()`."""
+class _AppFalsa:
+    """Doble de `ODINAdwaita`: sin GUI, con la interfaz que `main()` consulta."""
 
-    class _AppFalsa:
-        def __init__(self) -> None:
-            self.error_arranque = error_arranque
+    def __init__(self, error_arranque: BaseException | None) -> None:
+        self.error_arranque = error_arranque
 
-        def run(self, _argv: list[str]) -> int:
-            return 0
-
-    return _AppFalsa()
+    def run(self, _argv: list[str]) -> int:
+        return 0
 
 
 @pytest.mark.parametrize(
     ("error_arranque", "esperado"),
     [(ImportError("dependencia rota"), 1), (None, 0)],
 )
-def test_main_devuelve_estado_1_si_el_arranque_fallo(
+def test_main_traduce_el_fallo_de_arranque_al_estado_de_salida(
     monkeypatch, error_arranque: BaseException | None, esperado: int
 ) -> None:
-    """Advisory R2-001: `main()` traduce el fallo de arranque a estado 1."""
+    """`main()` sale con 1 si el arranque falló y con 0 si no lo hizo."""
     monkeypatch.setattr(
-        modulo_ventana, "ODINAdwaita", lambda **_kw: _app_falsa(error_arranque)
+        modulo_ventana, "ODINAdwaita", lambda **_kw: _AppFalsa(error_arranque)
     )
 
     assert modulo_ventana.main(["odin"]) == esperado
