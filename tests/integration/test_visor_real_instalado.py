@@ -92,7 +92,7 @@ def test_error_de_programacion_no_queda_atrapado(
         _construir_ventana(io.StringIO())
 
 
-def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch) -> None:
+def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch, capsys) -> None:
     """Issue #201: el fallo fatal se ve en pantalla, no sólo en el log.
 
     La ventana principal no llega a construirse, así que la app debe presentar
@@ -106,9 +106,10 @@ def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch) -> None:
 
     monkeypatch.setattr(modulo_ventana, "VisualizadorInteractivo", _VisorRoto)
 
+    salida = io.StringIO()
     app = modulo_ventana.ODINAdwaita(
         bootstrap_result=run_bootstrap("odin"),
-        logger=StartupLogger(io.StringIO()),
+        logger=StartupLogger(salida),
         application_id="com.detectorDistancias.Odin",
     )
     app.register(None)
@@ -123,3 +124,46 @@ def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch) -> None:
     assert isinstance(app.ventana_error, Adw.ApplicationWindow), (
         "el diálogo modal no tiene ventana padre presentada"
     )
+
+    # Advisory R2-001: el docstring promete stderr y registro; se comprueban.
+    error_emitido = capsys.readouterr().err
+    assert "[ODIN] WINDOW_INIT | ERROR" in error_emitido, (
+        f"el fallo no se reportó a stderr: {error_emitido!r}"
+    )
+    assert "dependencia rota del visor" in error_emitido, (
+        f"stderr no incluye el detalle del fallo: {error_emitido!r}"
+    )
+
+    registro = salida.getvalue()
+    assert "WINDOW_INIT" in registro and "ERROR" in registro, (
+        f"el fallo no quedó registrado con nivel ERROR: {registro!r}"
+    )
+    assert "dependencia rota del visor" in registro
+
+
+def _app_falsa(error_arranque: BaseException | None) -> object:
+    """Sustituto de `ODINAdwaita` que no abre GUI, para probar `main()`."""
+
+    class _AppFalsa:
+        def __init__(self) -> None:
+            self.error_arranque = error_arranque
+
+        def run(self, _argv: list[str]) -> int:
+            return 0
+
+    return _AppFalsa()
+
+
+@pytest.mark.parametrize(
+    ("error_arranque", "esperado"),
+    [(ImportError("dependencia rota"), 1), (None, 0)],
+)
+def test_main_devuelve_estado_1_si_el_arranque_fallo(
+    monkeypatch, error_arranque: BaseException | None, esperado: int
+) -> None:
+    """Advisory R2-001: `main()` traduce el fallo de arranque a estado 1."""
+    monkeypatch.setattr(
+        modulo_ventana, "ODINAdwaita", lambda **_kw: _app_falsa(error_arranque)
+    )
+
+    assert modulo_ventana.main(["odin"]) == esperado
