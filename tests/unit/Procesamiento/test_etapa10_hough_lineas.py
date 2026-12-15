@@ -39,6 +39,9 @@ from src.odin.Procesamiento.models.hough_lineas import (
     hough_lineas,
     reducir_candidatas,
 )
+# El paquete reexporta la función `hough_lineas`, que tapa al módulo del mismo
+# nombre: el helper privado se importa directo de su módulo.
+from src.odin.Procesamiento.models.hough_lineas import _delta_angular_escalar
 
 RAIZ = Path(__file__).resolve().parents[3]
 
@@ -709,6 +712,23 @@ def test_direcciones_candidatas_devuelve_direcciones_separadas_por_masa():
     assert {round(abs(np.degrees(d[1]))) for d in direcciones} == {0, 90}
     # Ordenadas por masa descendente.
     assert direcciones[0][3] >= direcciones[1][3]
+
+
+def test_la_separacion_angular_escalar_devuelve_un_float_de_python():
+    """`float()` sobre un array de tamaño uno no es portable entre versiones.
+
+    En numpy anteriores a 1.25 esa conversión lanza `TypeError` (fue el fallo
+    del CI), mientras que las nuevas sólo la deprecan. La comparación escalar
+    del bucle no puede pasar por un array: este test fija que devuelve un
+    `float` de Python.
+    """
+    cerca_de_pi = _delta_angular_escalar(0.05, np.pi - 0.05)
+    opuestas = _delta_angular_escalar(0.0, np.pi / 2)
+
+    assert isinstance(cerca_de_pi, float)
+    assert not isinstance(cerca_de_pi, np.ndarray)
+    assert cerca_de_pi == pytest.approx(0.1, abs=1e-9)
+    assert opuestas == pytest.approx(np.pi / 2, abs=1e-9)
 
 
 def test_direcciones_candidatas_no_repeta_direcciones_cercanas():

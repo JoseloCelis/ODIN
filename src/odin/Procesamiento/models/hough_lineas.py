@@ -156,6 +156,17 @@ def _delta_angular(a: np.ndarray, b: np.ndarray) -> np.ndarray:
     return np.minimum(d, np.pi - d)
 
 
+def _delta_angular_escalar(a: float, b: float) -> float:
+    """Igual que `_delta_angular`, pero devuelve un `float` de Python.
+
+    `float()` sobre un array de tamaño uno no es portable: en versiones de
+    numpy anteriores a 1.25 lanza `TypeError`, así que la comparación escalar
+    del bucle no puede pasar por la versión vectorizada.
+    """
+    d = abs(float(a) - float(b))
+    return d if d <= np.pi - d else np.pi - d
+
+
 def _maximos_locales(acumulador: np.ndarray) -> np.ndarray:
     """Máscara booleana de las celdas >= que sus 8 vecinas (máximo local)."""
     alto, ancho = acumulador.shape
@@ -430,7 +441,7 @@ def direcciones_candidatas(
     for i in orden.tolist():
         theta = float(fusionadas.thetas[i])
         if any(
-            float(_delta_angular(np.array([theta]), np.array([t]))) < separacion_min
+            _delta_angular_escalar(theta, t) < separacion_min
             for _, t, _, _, _ in resultado
         ):
             continue
