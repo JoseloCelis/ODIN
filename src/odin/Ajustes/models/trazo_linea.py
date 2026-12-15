@@ -216,14 +216,15 @@ def ancho_por_perfil(
     *,
     paso: float = 0.25,
     margen: Optional[float] = None,
-) -> Optional[tuple[float, float]]:
-    """Mide el ancho de la franja entre dos rhos sobre el perfil de intensidad.
+) -> Optional[BordesTrazo]:
+    """Mide los bordes de la franja entre dos rhos sobre el perfil de intensidad.
 
     El perfil se construye proyectando la imagen sobre la normal del trazo:
-    para cada rho se toma la mediana de la intensidad a lo largo de la
-    dirección del trazo, así la textura interna de la franja (marcas de
-    graduación, ruido) no mueve las orillas. El fondo se estima por lado y el
-    ancho son los dos cruces del 50 % del contraste local, interpolados.
+    para cada rho se toma la media de la intensidad a lo largo de la dirección
+    del trazo, promediando la textura interna (marcas de graduación, ruido) en
+    vez de seguirla punto a punto. El fondo se estima por lado —los dos lados
+    de una foto real no comparten nivel— y las orillas son los dos cruces del
+    50 % del contraste local, interpolados.
 
     Args:
         imagen (np.ndarray): Imagen 2D (alto, ancho).
@@ -285,7 +286,10 @@ def ancho_por_perfil(
         posiciones = rho * normal[None, :] + t[:, None] * direccion[None, :]
         muestras = _muestrear_bilineal(imagen, posiciones[:, 0], posiciones[:, 1])
         validas = muestras[np.isfinite(muestras)]
-        perfil[i] = float(np.median(validas)) if validas.size else np.nan
+        # Media, no mediana: el perfil integra luz como el ojo y el sensor, y
+        # es la definición que fija `Imag0000.bmp` en 1772,2 / 2067,1 px. La
+        # mediana desplazaba la orilla izquierda 4 px hacia afuera.
+        perfil[i] = float(np.mean(validas)) if validas.size else np.nan
 
     con_datos = np.isfinite(perfil)
     if con_datos.sum() < 8:
