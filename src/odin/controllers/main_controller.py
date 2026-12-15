@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -303,6 +304,10 @@ class OdinController:
         # también cuando falla. Sin medición, cualquier afirmación de
         # rendimiento es una suposición.
         cronometro = CronometroEtapas()
+        # (GIL, hilo de GTK). La CPU del proceso dice si el tiempo se
+        # consumió calculando o esperando; sin el par, "tardó 6 min" no
+        # distingue lentitud de un cuelgue distribuido.
+        cpu_inicio = time.process_time()
         # #184: el total es tiempo de pared y por eso puede incluir espera
         try:
             registro.debug("Hilo secundario: Iniciando convoluciones...")
@@ -390,6 +395,10 @@ class OdinController:
             )
             GLib.idle_add(self.main_window.btn_procesar.set_sensitive, True)
         finally:
+            registro.info(
+                "CPU del proceso en la corrida: %.2f s",
+                time.process_time() - cpu_inicio,
+            )
             registro.info(cronometro.resumen())
 
     def establecer_geometria(self, indice: int) -> None:
