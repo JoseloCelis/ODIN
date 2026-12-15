@@ -644,6 +644,9 @@ class OdinController:
         gx_para_medir = gx
         gy_para_medir = gy
         theta_para_medir = theta
+        # Sin par de orillas no hay perfil que medir: `medir_trazo` se queda con
+        # su separación por gradiente.
+        rhos_para_medir: tuple[float, float] | None = None
 
         from ..Procesamiento import mejor_direccion_trazo
 
@@ -681,18 +684,32 @@ class OdinController:
                 mascara_a, mascara_b = asignar_puntos_a_orillas(
                     puntos_refinados, rhos_picos, thetas_picos, par, semianchuras
                 )
-            # Ambas orillas del mismo trazo alimentan la medición; `medir_trazo`
-            # las vuelve a separar por signo del gradiente.
+            # Ambas orillas del mismo trazo alimentan la medición. `medir_trazo`
+            # recibe los dos rhos: separa por orilla más cercana (el signo del
+            # gradiente mezclaba las dos en una franja ancha) y mide el ancho
+            # sobre el perfil a media altura del contraste local (#208).
             mascara_par = mascara_a | mascara_b
             if np.count_nonzero(mascara_par) >= 2:
                 puntos_para_medir = puntos_refinados[mascara_par]
                 gx_para_medir = gx[mascara_par]
                 gy_para_medir = gy[mascara_par]
                 theta_para_medir = theta
+                rhos_para_medir = (
+                    float(rhos_picos[par[0]]),
+                    float(rhos_picos[par[1]]),
+                )
+                rhos_para_medir = tuple(sorted(rhos_para_medir))
 
         with cronometro.etapa("⑪ Medición del trazo"):
             medicion = medir_trazo(
-                puntos_para_medir, gx_para_medir, gy_para_medir, theta_para_medir
+                puntos_para_medir,
+                gx_para_medir,
+                gy_para_medir,
+                theta_para_medir,
+                rhos=rhos_para_medir,
+                # Sin orillas conocidas no hay perfil que medir: la imagen sólo
+                # acompaña a `rhos`.
+                imagen=self.current_image if rhos_para_medir is not None else None,
             )
 
         if medicion is not None:

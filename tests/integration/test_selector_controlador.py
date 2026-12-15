@@ -463,6 +463,61 @@ def test_criterio_4_recta_ejecuta_las_etapas_10_y_11(monkeypatch):
     modulos["circleFilter"].find_circle.assert_not_called()
     assert ventana.exitos == 1
 
+def test_la_medicion_recibe_las_dos_orillas_y_la_imagen(monkeypatch):
+    """S2 de `ancho-trazo-perfil.md`: la etapa ⑪ pasa orillas ordenadas e imagen.
+
+    Sin las dos orillas, `medir_trazo` vuelve a separar por signo del
+    gradiente, que es justo lo que mezclaba las orillas de una franja ancha.
+    """
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    controlador.establecer_geometria(1)  # Recta
+
+    theta = 0.0
+    rhos = np.array([8.0, 4.0])            # desordenados a propósito
+    thetas = np.zeros(2)
+    conteos = np.array([10, 10])
+    semianchuras = np.array([50.0, 50.0])
+    mejor = (theta, rhos, thetas, conteos, semianchuras, (0, 1), 50.0)
+    # El controlador importa `mejor_direccion_trazo` del paquete en tiempo de
+    # llamada (`from ..Procesamiento import ...`); se parchea ese mismo módulo,
+    # derivado del módulo bajo prueba y no de un nombre fijo.
+    import importlib
+
+    paquete = main_controller.__name__.rsplit(".", 2)[0] + ".Procesamiento"
+    monkeypatch.setattr(
+        importlib.import_module(paquete),
+        "mejor_direccion_trazo",
+        lambda *_a, **_k: mejor,
+    )
+
+    # La geometría de la asignación tiene sus propias pruebas: aquí sólo se
+    # comprueba qué recibe `medir_trazo`, así que todos los puntos cuentan.
+    monkeypatch.setattr(
+        main_controller,
+        "asignar_puntos_a_orillas",
+        lambda puntos, *_a, **_k: (
+            np.ones(puntos.shape[0], dtype=bool),
+            np.ones(puntos.shape[0], dtype=bool),
+        ),
+    )
+
+    capturado: dict = {}
+
+    def _medir(puntos, gx, gy, theta_p, **kwargs):
+        capturado.update(kwargs)
+        capturado["theta"] = theta_p
+        return None
+
+    monkeypatch.setattr(main_controller, "medir_trazo", _medir)
+
+    controlador._tarea_pesada_computacional()
+
+    assert capturado["rhos"] == (4.0, 8.0), "las orillas llegan ordenadas"
+    assert capturado["imagen"] is controlador.current_image
+
+
 # T3 - Tests para medir_trazo integration
 
 def test_t3_trazo_grueso_muestra_ancho_y_centro(monkeypatch):
@@ -487,7 +542,7 @@ def test_t3_trazo_grueso_muestra_ancho_y_centro(monkeypatch):
         puntos_b=np.array([[1.0, 9.0]])
     )
 
-    def _medir_trazo_falso(puntos, gx, gy, theta) -> MedicionTrazo:
+    def _medir_trazo_falso(puntos, gx, gy, theta, **_kwargs) -> MedicionTrazo:
         return medicion_falsa
 
     # Reemplazar temporalmente la función en el controlador
@@ -616,7 +671,7 @@ def test_t3_trazo_delgado_usa_fallback_linea_unica(monkeypatch):
     )
 
     # Mock medir_trazo para devolver None (línea delgada)
-    def _medir_trazo_falso_none(puntos, gx, gy, theta) -> None:
+    def _medir_trazo_falso_none(puntos, gx, gy, theta, **_kwargs) -> None:
         return None
 
     # Reemplazar temporalmente la función en el controlador
@@ -689,7 +744,7 @@ def test_t5_recta_con_trazo_guarda_medicion_tipada(monkeypatch):
         puntos_b=np.array([[1.0, 9.0]]),
     )
     monkeypatch.setattr(
-        main_controller, "medir_trazo", lambda *_args: medicion_falsa
+        main_controller, "medir_trazo", lambda *_args, **_kwargs: medicion_falsa
     )
 
     controlador._tarea_pesada_computacional()
@@ -739,7 +794,7 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
         puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
         puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),
     )
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: en_recorte)
 
     controlador._tarea_pesada_computacional()
 
@@ -840,7 +895,7 @@ def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
         puntos_a=np.array([[12.0, 8.0]]),
         puntos_b=np.array([[28.0, 8.0]]),
     )
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: en_recorte)
     controlador.on_process_clicked(None)
 
     medicion_trazo = controlador.ultima_medicion
@@ -872,7 +927,7 @@ def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
     np.testing.assert_allclose(medicion_circulo_completa.centro, [1.0, 2.0])
 
     controlador.establecer_geometria(1)  # Recta
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: en_recorte)
     controlador.on_process_clicked(None)
 
     medicion_trazo_completa = controlador.ultima_medicion
@@ -918,7 +973,7 @@ def test_sin_corrida_previa_ambas_ramas_midieron_con_desplazamiento_cero(
         puntos_a=np.array([[10.0, 20.0]]),
         puntos_b=np.array([[10.0, 30.0]]),
     )
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: en_recorte)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: en_recorte)
 
     controlador._tarea_pesada_computacional()
 
@@ -945,7 +1000,7 @@ def test_t5_recta_fallback_tambien_entrega_medicion_tipada(monkeypatch):
     )
     llamadas: list[np.ndarray] = []
 
-    def _medir_trazo(puntos, gx, gy, theta):
+    def _medir_trazo(puntos, gx, gy, theta, **_kwargs):
         llamadas.append(puntos)
         # Primera llamada (trazo): sin orillas medibles; segunda (fallback): sí.
         return None if len(llamadas) == 1 else medicion_falsa
@@ -969,7 +1024,7 @@ def test_t5_recta_fallback_sin_trazo_no_inventa_medicion(monkeypatch):
     _instalar_idle_sincrono(monkeypatch)
 
     controlador.establecer_geometria(1)  # Recta
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: None)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: None)
 
     controlador._tarea_pesada_computacional()
 
@@ -1009,7 +1064,7 @@ def test_corrida_sin_medicion_borra_la_medicion_anterior(monkeypatch):
 
     controlador.establecer_geometria(1)  # Recta
     # Ninguna de las dos oportunidades (trazo y fallback) encuentra orillas.
-    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args: None)
+    monkeypatch.setattr(main_controller, "medir_trazo", lambda *_args, **_kwargs: None)
 
     controlador._tarea_pesada_computacional()
 

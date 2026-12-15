@@ -14,16 +14,29 @@ Contrato:
   - `medir_trazo(puntos, gx, gy, theta)` ajusta dos rectas a las orillas
     separadas por `separar_orillas` y devuelve el ancho y centro del trazo.
     Si alguna orilla tiene menos de `minimo_puntos`, devuelve `None`.
+  - `medir_trazo(..., rhos=..., imagen=...)` es el camino que usa el
+    controlador: asigna cada punto a la orilla más cercana por rho (las dos
+    orillas ya las conoce la etapa ⑪) y mide el ancho sobre el perfil de
+    intensidad a media altura del contraste local (`ancho_por_perfil`).
+  - `ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)` mide el ancho a lo
+    largo de la normal: fondo estimado por lado, cruces del 50 % interpolados.
   - `MedicionTrazo` contiene las dos rectas ajustadas, ancho, centro y puntos
     de cada orilla.
 
 Desviaciones deliberadas del MATLAB original (documentadas, ver `odd/tasks/
-linea-gruesa.md`):
+linea-gruesa.md` y `odd/tasks/ancho-trazo-perfil.md`):
   - `separaPuntos.m` dividía por signo de Gx/Gy, asumiendo trazo casi
     horizontal/vertical. Aquí se separa por `signo(gradiente · normal)`,
     donde `normal` sale de la dirección θ del Hough.
   - El ancho se calcula como distancia perpendicular media entre las dos
     rectas, no por barrido 1D de filas/columnas.
+  - Con las dos orillas conocidas (issue #208, decisión del usuario del
+    2026-12-15) la separación por signo del gradiente se abandona en favor de
+    la orilla más cercana por rho, porque en una franja ancha de foto real el
+    signo mezcla ambas orillas (medido: los dos grupos abarcaban rho 1755-2075),
+    y el ancho se mide sobre el perfil a media altura del contraste local, que
+    es lo que mide un calibrador, en vez de la distancia entre las crestas del
+    gradiente.
   - El centro es la recta media derivada, no ajustada a puntos: promedio de
     centros y direcciones de ambas orillas, normalizado.
 
@@ -56,6 +69,26 @@ class MedicionTrazo:
     centro: np.ndarray
     puntos_a: np.ndarray
     puntos_b: np.ndarray
+
+
+@dataclass(frozen=True, slots=True)
+class BordesTrazo:
+    """Orillas de un trazo medidas sobre el perfil de intensidad.
+
+    Las cuatro cifras salen de la misma medición: los dos cruces al 50 % del
+    contraste local y lo que de ellos se deriva. `ancho` es la distancia entre
+    los cruces y `centro` su punto medio, ambos sobre la normal de la franja.
+
+    Attributes:
+        ancho (float): Distancia entre los dos cruces, en píxeles.
+        centro (float): rho del punto medio de los cruces.
+        borde_bajo (float): rho del cruce del fondo bajo.
+        borde_alto (float): rho del cruce del fondo alto.
+    """
+    ancho: float
+    centro: float
+    borde_bajo: float
+    borde_alto: float
 
 
 def _como_puntos(puntos: np.ndarray, nombre: str) -> np.ndarray:
@@ -147,6 +180,195 @@ def separar_orillas(
     return puntos[mascara_a], puntos[mascara_b]
 
 
+def _muestrear_bilineal(imagen: np.ndarray, xs: np.ndarray, ys: np.ndarray) -> np.ndarray:
+    """Interpola la imagen en coordenadas continuas (x, y) fuera de rango → 0."""
+    alto, ancho = imagen.shape
+    x0 = np.floor(xs).astype(np.int64)
+    y0 = np.floor(ys).astype(np.int64)
+    fx = xs - x0
+    fy = ys - y0
+    dentro = (x0 >= 0) & (y0 >= 0) & (x0 < ancho - 1) & (y0 < alto - 1)
+    x0 = np.clip(x0, 0, ancho - 2)
+    y0 = np.clip(y0, 0, alto - 2)
+    arriba = imagen[y0, x0] * (1.0 - fx) + imagen[y0, x0 + 1] * fx
+    abajo = imagen[y0 + 1, x0] * (1.0 - fx) + imagen[y0 + 1, x0 + 1] * fx
+    muestras = arriba * (1.0 - fy) + abajo * fy
+    return np.where(dentro, muestras, np.nan)
+
+
+def _cruce_por_nivel(rhos: np.ndarray, perfil: np.ndarray, nivel: float) -> Optional[float]:
+    """Primer cruce del nivel, recorriendo el perfil en el orden recibido."""
+    for i in range(1, perfil.size):
+        a, b = perfil[i - 1], perfil[i]
+        if a == b or not np.isfinite(a) or not np.isfinite(b):
+            continue
+        if (a - nivel) * (b - nivel) <= 0.0:
+            t = (nivel - a) / (b - a)
+            return float(rhos[i - 1] + t * (rhos[i] - rhos[i - 1]))
+    return None
+
+
+def ancho_por_perfil(
+    imagen: np.ndarray,
+    theta: float,
+    rho_bajo: float,
+    rho_alto: float,
+    *,
+    paso: float = 0.25,
+    margen: Optional[float] = None,
+) -> Optional[BordesTrazo]:
+    """Mide los bordes de la franja entre dos rhos sobre el perfil de intensidad.
+
+    El perfil se construye proyectando la imagen sobre la normal del trazo:
+    para cada rho se toma la media de la intensidad a lo largo de la dirección
+    del trazo, promediando la textura interna (marcas de graduación, ruido) en
+    vez de seguirla punto a punto. El fondo se estima por lado —los dos lados
+    de una foto real no comparten nivel— y las orillas son los dos cruces del
+    50 % del contraste local, interpolados.
+
+    Args:
+        imagen (np.ndarray): Imagen 2D (alto, ancho).
+        theta (float): Dirección del trazo en radianes.
+        rho_bajo (float): Rho de la primera orilla (el menor).
+        rho_alto (float): Rho de la segunda orilla (el mayor).
+        paso (float): Paso de muestreo sobre la normal, en px.
+        margen (float | None): Radio explorado fuera de cada orilla. Por
+            defecto, la mitad del ancho de la franja.
+
+    Returns:
+        tuple[float, float] | None: `(ancho, rho_centro)`; `None` si el perfil
+            no cruza el nivel de media altura en alguno de los dos lados.
+
+    Raises:
+        TypeError: si `imagen` no es un numpy.ndarray.
+        ValueError: si la imagen no es 2D, si `theta` no es finito o si los
+            rhos no describen una franja de ancho positivo.
+    """
+    if not isinstance(imagen, np.ndarray):
+        raise TypeError("ancho_por_perfil:: se esperaba un numpy.ndarray 2D")
+    if imagen.ndim != 2:
+        raise ValueError(
+            f"ancho_por_perfil:: la imagen debe ser 2D; recibido {imagen.ndim}D"
+        )
+    theta = float(theta)
+    if not np.isfinite(theta):
+        raise ValueError("ancho_por_perfil:: theta debe ser finito")
+
+    bajo = float(rho_bajo)
+    alto = float(rho_alto)
+    if not (np.isfinite(bajo) and np.isfinite(alto)) or alto <= bajo:
+        raise ValueError(
+            "ancho_por_perfil:: rhos debe ser (rho_bajo, rho_alto) con "
+            "rho_alto > rho_bajo"
+        )
+
+    ancho_nominal = alto - bajo
+    if margen is None:
+        margen = max(2.0, 0.5 * ancho_nominal)
+    if paso <= 0.0 or not np.isfinite(paso):
+        raise ValueError("ancho_por_perfil:: paso debe ser positivo y finito")
+
+    normal = np.array([np.cos(theta), np.sin(theta)])
+    direccion = np.array([-np.sin(theta), np.cos(theta)])
+    alto_img, ancho_img = imagen.shape
+    esquinas = np.array(
+        [[0.0, 0.0], [ancho_img - 1.0, 0.0], [0.0, alto_img - 1.0],
+         [ancho_img - 1.0, alto_img - 1.0]]
+    )
+    proyeccion_t = esquinas @ direccion
+    t = np.linspace(float(proyeccion_t.min()), float(proyeccion_t.max()), 256)
+
+    inicio = bajo - margen
+    fin = alto + margen
+    rhos = np.arange(inicio, fin + paso, paso)
+    perfil = np.empty(rhos.size, dtype=float)
+    for i, rho in enumerate(rhos):
+        posiciones = rho * normal[None, :] + t[:, None] * direccion[None, :]
+        muestras = _muestrear_bilineal(imagen, posiciones[:, 0], posiciones[:, 1])
+        validas = muestras[np.isfinite(muestras)]
+        # Media, no mediana: el perfil integra luz como el ojo y el sensor, y
+        # es la definición que fija `Imag0000.bmp` en 1772,2 / 2067,1 px. La
+        # mediana desplazaba la orilla izquierda 4 px hacia afuera.
+        perfil[i] = float(np.mean(validas)) if validas.size else np.nan
+
+    con_datos = np.isfinite(perfil)
+    if con_datos.sum() < 8:
+        return None
+
+    interior_sel = (rhos >= bajo + 0.25 * ancho_nominal) & (
+        rhos <= alto - 0.25 * ancho_nominal
+    )
+    fondo_bajo_sel = rhos <= bajo - 0.5 * margen
+    fondo_alto_sel = rhos >= alto + 0.5 * margen
+    if not (interior_sel.any() and fondo_bajo_sel.any() and fondo_alto_sel.any()):
+        return None
+
+    interior = float(np.median(perfil[interior_sel]))
+    fondo_bajo = float(np.median(perfil[fondo_bajo_sel]))
+    fondo_alto = float(np.median(perfil[fondo_alto_sel]))
+    nivel_bajo = 0.5 * (fondo_bajo + interior)
+    nivel_alto = 0.5 * (fondo_alto + interior)
+
+    # Cada orilla se busca desde el fondo hacia adentro: es el cruce donde el
+    # trazo empieza a existir, no una marca interna de la franja.
+    cruce_bajo = _cruce_por_nivel(rhos, perfil, nivel_bajo)
+    cruce_alto = _cruce_por_nivel(rhos[::-1], perfil[::-1], nivel_alto)
+    if cruce_bajo is None or cruce_alto is None:
+        return None
+    if cruce_alto <= cruce_bajo:
+        return None
+
+    return BordesTrazo(
+        ancho=float(cruce_alto - cruce_bajo),
+        centro=float(0.5 * (cruce_bajo + cruce_alto)),
+        borde_bajo=float(cruce_bajo),
+        borde_alto=float(cruce_alto),
+    )
+
+
+def _recta_en_rho(normal: np.ndarray, rho: float, direccion: np.ndarray) -> np.ndarray:
+    """Recta con dirección dada y desplazamiento `rho` sobre la normal.
+
+    El punto de anclaje es `rho * normal`, de modo que su proyección sobre la
+    normal vale `rho`: así la recta cae exactamente sobre el cruce medido.
+    """
+    return np.array(
+        [
+            float(rho * normal[0]),
+            float(rho * normal[1]),
+            float(direccion[0]),
+            float(direccion[1]),
+        ]
+    )
+
+
+def _como_rhos(rhos, nombre: str) -> tuple[float, float]:
+    """Valida un par `(rho_bajo, rho_alto)` con `rho_alto > rho_bajo`."""
+    try:
+        bajo, alto = (float(valor) for valor in rhos)
+    except (TypeError, ValueError) as error:
+        raise ValueError(
+            f"{nombre}:: rhos debe ser un par de números (rho_bajo, rho_alto)"
+        ) from error
+    if not (np.isfinite(bajo) and np.isfinite(alto)) or alto <= bajo:
+        raise ValueError(
+            f"{nombre}:: rhos debe ser (rho_bajo, rho_alto) con rho_alto > rho_bajo"
+        )
+    return bajo, alto
+
+
+def _separar_orillas_por_rho(
+    puntos: np.ndarray,
+    normal: np.ndarray,
+    rho_bajo: float,
+    rho_alto: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Divide los puntos por la orilla más cercana, no por el signo del gradiente."""
+    proyeccion = puntos @ normal
+    ir_a_baja = np.abs(proyeccion - rho_bajo) <= np.abs(proyeccion - rho_alto)
+    return puntos[ir_a_baja], puntos[~ir_a_baja]
+
+
 def medir_trazo(
     puntos: np.ndarray,
     gx: np.ndarray,
@@ -154,8 +376,17 @@ def medir_trazo(
     theta: float,
     *,
     minimo_puntos: int = 3,
+    rhos: Optional[tuple[float, float]] = None,
+    imagen: Optional[np.ndarray] = None,
 ) -> Optional[MedicionTrazo]:
     """Mide el ancho y centro de un trazo grueso.
+
+    Sin `rhos` separa las orillas por el signo de `gradiente · normal` y mide
+    el ancho como la distancia perpendicular media entre las dos rectas. Con
+    `rhos` asigna cada punto a la orilla más cercana y, si además recibe
+    `imagen`, toma el ancho del perfil a media altura del contraste local
+    (ver `ancho_por_perfil`): es la medición de un calibrador y no depende de
+    la textura interna de la franja.
 
     Args:
         puntos (np.ndarray): Nube (N, 2) de puntos de borde.
@@ -163,6 +394,10 @@ def medir_trazo(
         gy (np.ndarray): Componente Y del gradiente en cada punto (N,).
         theta (float): Dirección del trazo en radianes (del Hough).
         minimo_puntos (int): Mínimo de puntos por orilla para considerarla válida.
+        rhos (tuple[float, float] | None): Rhos de las dos orillas, como
+            `(rho_bajo, rho_alto)`. Si falta, se separa por gradiente.
+        imagen (np.ndarray | None): Imagen 2D de la medición; sólo se usa con
+            `rhos` para medir el ancho sobre el perfil.
 
     Returns:
         MedicionTrazo | None: Medición del trazo si ambas orillas tienen suficientes
@@ -185,7 +420,27 @@ def medir_trazo(
         )
 
     normal = np.array([np.cos(theta), np.sin(theta)])
-    puntos_a, puntos_b = separar_orillas(puntos, gx, gy, normal)
+    bordes: Optional[BordesTrazo] = None
+    if rhos is None:
+        if imagen is not None:
+            raise ValueError(
+                "medir_trazo:: la imagen sólo se usa junto con rhos para medir "
+                "el ancho sobre el perfil"
+            )
+        puntos_a, puntos_b = separar_orillas(puntos, gx, gy, normal)
+    else:
+        rho_bajo, rho_alto = _como_rhos(rhos, "medir_trazo")
+        puntos_a, puntos_b = _separar_orillas_por_rho(
+            puntos, normal, rho_bajo, rho_alto
+        )
+        if imagen is not None:
+            bordes = ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)
+            if bordes is None:
+                # El ancho por perfil y el ancho por rectas son definiciones
+                # distintas: si se pidió el perfil y no se puede medir, no hay
+                # medición (None). Devolver el número de la otra definición
+                # presentaría como pedido algo que no se midió (R2-001).
+                return None
 
     if len(puntos_a) < minimo_puntos or len(puntos_b) < minimo_puntos:
         return None
@@ -193,10 +448,19 @@ def medir_trazo(
     linea_a = linea_mc(puntos_a)
     linea_b = linea_mc(puntos_b)
 
-    # Ancho: distancia perpendicular media entre las dos rectas.
-    dist_a_a_b = dist_p_recta(puntos_a, linea_b)
-    dist_b_a_b = dist_p_recta(puntos_b, linea_a)
-    ancho = float(np.mean(np.concatenate([dist_a_a_b, dist_b_a_b])))
+    if bordes is None:
+        # Ancho: distancia perpendicular media entre las dos rectas.
+        dist_a_a_b = dist_p_recta(puntos_a, linea_b)
+        dist_b_a_b = dist_p_recta(puntos_b, linea_a)
+        ancho = float(np.mean(np.concatenate([dist_a_a_b, dist_b_a_b])))
+    else:
+        # Las orillas reportadas son los cruces medidos, no las crestas del
+        # gradiente que alimentaron el Hough: una cresta cae fuera del borde
+        # visible y la recta dibujada contradiría el ancho medido. La dirección
+        # la aporta el ajuste de cada orilla; el rho, el perfil.
+        ancho = bordes.ancho
+        linea_a = _recta_en_rho(normal, bordes.borde_bajo, linea_a[2:4])
+        linea_b = _recta_en_rho(normal, bordes.borde_alto, linea_b[2:4])
 
     # Centro: recta media derivada (promedio de centros y direcciones). Las
     # direcciones de SVD son unitarias pero su signo es arbitrario: se alinean
@@ -211,6 +475,14 @@ def medir_trazo(
     norma = float(np.hypot(centro_dir[0], centro_dir[1]))
     if norma > 0.0:
         centro_dir = centro_dir / norma
+    if bordes is not None:
+        # El centro pasa por el punto medio de los dos cruces, con la dirección
+        # media de las rectas ajustadas: el ancho y el centro se refieren a la
+        # misma referencia sobre la normal.
+        base = 0.5 * (linea_a[:2] + linea_b[:2])
+        base = base + (bordes.centro - float(base @ normal)) * normal
+        centro_x, centro_y = float(base[0]), float(base[1])
+
     centro = np.array([centro_x, centro_y, centro_dir[0], centro_dir[1]])
 
     return MedicionTrazo(linea_a, linea_b, ancho, centro, puntos_a, puntos_b)
