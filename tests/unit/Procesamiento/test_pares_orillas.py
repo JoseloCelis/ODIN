@@ -168,3 +168,172 @@ def test_asignar_rechaza_par_fuera_de_rango():
         asignar_puntos_a_orillas(
             _puntos_en([0.0], [0.0]), np.array([0.0, 20.0]), np.zeros(2), (0, 5)
         )
+
+
+# ---------------------------------------------------------------------------
+# Selección de trazo: la matriz de distancias se calcula UNA vez (T4)
+# ---------------------------------------------------------------------------
+
+def _escena_franja_oscura():
+    """Imagen 60x200 con fondo 200 y una franja oscura (50) en x de 50 a 70."""
+    imagen = np.full((60, 200), 200.0)
+    imagen[:, 50:71] = 50.0
+    ys = np.arange(5, 55, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 50.0), ys]),
+        np.column_stack([np.full(ys.size, 70.0), ys]),
+    ])
+    rhos = np.array([50.0, 70.0])
+    thetas = np.zeros(2)
+    return imagen, puntos, rhos, thetas
+
+
+def test_seleccionar_trazo_calcula_distancias_una_sola_vez(monkeypatch):
+    """Con K pares, `distancias_perpendiculares` se llama 1 vez, no K (T4).
+
+    Antes recalculaba la matriz (N, K) por par: con 270 pares y 733k puntos en
+    Imag0000.bmp eran 469 s en la etapa ⑪.
+    """
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen, puntos, rhos, thetas = _escena_franja_oscura()
+    # Varias orillas paralelas -> varios pares que evaluar.
+    rhos = np.array([50.0, 70.0, 90.0, 110.0])
+    thetas = np.zeros(4)
+    pares = [(0, 1), (1, 2), (2, 3)]
+
+    llamadas = []
+    original = modulo.distancias_perpendiculares
+
+    def espia(p, r, t):
+        llamadas.append(1)
+        return original(p, r, t)
+
+    monkeypatch.setattr(modulo, "distancias_perpendiculares", espia)
+    resultado = modulo.seleccionar_trazo_por_intensidad(
+        imagen, puntos, rhos, thetas, pares
+    )
+
+    assert llamadas == [1], f"se llamó {len(llamadas)} veces, esperado 1"
+    assert resultado == (0, 1)  # la franja oscura es el trazo
+
+
+def test_intensidad_interior_acepta_distancias_precalculadas():
+    """Pasar la matriz ya calculada da el mismo resultado que calcularla dentro."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen, puntos, rhos, thetas = _escena_franja_oscura()
+    par = (0, 1)
+
+    dentro = modulo.intensidad_interior(imagen, puntos, rhos, thetas, par)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    afuera = modulo.intensidad_interior(
+        imagen, puntos, rhos, thetas, par, distancias=distancias
+    )
+
+    assert afuera == pytest.approx(dentro)
+    assert dentro == pytest.approx(50.0)  # la mediana cae dentro de la franja oscura
+
+
+def test_intensidad_interior_rechaza_distancias_de_forma_mala():
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen, puntos, rhos, thetas = _escena_franja_oscura()
+    with pytest.raises(ValueError):
+        modulo.intensidad_interior(
+            imagen, puntos, rhos, thetas, (0, 1),
+            distancias=np.zeros((3, 3)),
+        )
+
+
+def _escena_dos_franjas(imagen, x_oscura, ancho_oscura, x_clara, ancho_clara,
+                       valor_oscura=50.0, valor_clara=255.0, fondo=100.0):
+    imagen[:] = fondo
+    imagen[:, x_oscura:x_oscura + ancho_oscura] = valor_oscura
+    imagen[:, x_clara:x_clara + ancho_clara] = valor_clara
+    ys = np.arange(5, imagen.shape[0] - 5, dtype=float)
+    xs = [x_oscura, x_oscura + ancho_oscura, x_clara, x_clara + ancho_clara]
+    puntos = np.vstack([np.column_stack([np.full(ys.size, float(x)), ys]) for x in xs])
+    rhos = np.array([float(x) for x in xs])
+    thetas = np.zeros(4)
+    return puntos, rhos, thetas
+
+
+def test_seleccion_elige_la_franja_que_mas_se_aparta_del_fondo():
+    """S9: la polaridad la pone la imagen. Con fondo 100, la clara (255,
+    contraste +155) se aparta más que la oscura (50, contraste -50): gana la
+    clara."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen = np.zeros((60, 300), dtype=float)
+    puntos, rhos, thetas = _escena_dos_franjas(
+        imagen, x_oscura=50, ancho_oscura=20, x_clara=200, ancho_clara=20
+    )
+    pares = [(0, 1), (2, 3)]
+
+    elegido = modulo.seleccionar_trazo_por_intensidad(imagen, puntos, rhos, thetas, pares)
+
+    assert elegido == (2, 3)
+
+
+def test_seleccion_descarta_pares_que_tocan_el_borde_de_la_imagen():
+    """Un par pegado al borde (marco del sensor) no es trazo aunque sea oscuro."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen = np.full((60, 200), 200.0)
+    imagen[:, 50:71] = 50.0        # franja oscura real en el medio
+    imagen[:, 185:200] = 20.0      # marco oscuro pegado al borde derecho
+    ys = np.arange(5, 55, dtype=float)
+    xs = [50.0, 70.0, 185.0, 199.0]
+    puntos = np.vstack([np.column_stack([np.full(ys.size, x), ys]) for x in xs])
+    rhos = np.array(xs)
+    thetas = np.zeros(4)
+    pares = [(0, 1), (2, 3)]
+
+    elegido = modulo.seleccionar_trazo_por_intensidad(imagen, puntos, rhos, thetas, pares)
+
+    assert elegido == (0, 1)
+
+
+def test_seleccion_dentro_de_la_familia_elige_el_par_mas_angosto():
+    """Dos pares oscuros con contraste similar (uno ancho que encierra la franja
+    y el par real, angosto): gana el angosto."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen = np.full((60, 300), 200.0)
+    imagen[:, 100:140] = 50.0     # franja oscura de 40 px en x 100-140
+    ys = np.arange(5, 55, dtype=float)
+    xs = [80.0, 100.0, 140.0, 160.0]
+    puntos = np.vstack([np.column_stack([np.full(ys.size, x), ys]) for x in xs])
+    rhos = np.array(xs)
+    thetas = np.zeros(4)
+    # (1,2) es el par real (100-140, ancho 40); (0,3) ancho 80 encierra la franja
+    # y su línea media (120) también cae oscura.
+    pares = [(0, 3), (1, 2)]
+
+    elegido = modulo.seleccionar_trazo_por_intensidad(imagen, puntos, rhos, thetas, pares)
+
+    assert elegido == (1, 2)
+
+
+def test_emparejar_todas_incluye_pares_no_consecutivos():
+    """Con `todas=True` los pares no necesitan ser vecinos: picos intermedios
+    débiles no bloquean el par de las orillas reales (caso Imag0000.bmp)."""
+    rhos = np.array([0.0, 28.0, 311.0, 400.0])
+    thetas = np.zeros(4)
+    pares = emparejar_orillas(rhos, thetas, todas=True)
+
+    assert (0, 2) in pares  # orillas reales a 311 px, con un pico intermedio en 28
+    assert (0, 1) in pares and (2, 3) in pares
+
+
+def test_emparejar_todas_respeta_max_separacion():
+    rhos = np.array([0.0, 20.0, 200.0, 220.0])
+    pares = emparejar_orillas(rhos, np.zeros(4), todas=True, max_separacion=50.0)
+
+    assert pares == [(0, 1), (2, 3)]  # (0, 2) y (0, 3) quedan fuera por ancho
+
+
+def test_emparejar_max_separacion_chica_lanza_error():
+    with pytest.raises(ValueError):
+        emparejar_orillas(np.array([0.0, 20.0]), np.zeros(2), max_separacion=1.0)

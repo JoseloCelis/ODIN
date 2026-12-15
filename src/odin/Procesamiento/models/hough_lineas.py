@@ -21,9 +21,10 @@ Contrato (spec migracion-lineas-geometria, S1):
       Además se expone `desviaciones`, la desviación estándar muestral de rho
       entre los picos del grupo, que alimenta `sigma`.
     - antes de seleccionar, las candidatas se fusionan con `reducir_candidatas`
-      y `sigma = 2.7 * max(desviaciones)` (`houghLines.m:114`).
-    - `hough_lineas` devuelve la candidata con más picos agrupados; ante
-      empate, la de mayor masa.
+      y `sigma = min(2.7 * max(desviaciones), MAX_SIGMA_FUSION)` (techo añadido;
+      el original usa `houghLines.m:114` sin cota).
+    - `hough_lineas` devuelve la candidata con mayor **masa** de votos; ante
+      empate, la de más picos agrupados.
     - rechaza `percent` fuera de [0.6, 0.9] y `max_dist_px` menor a 30.
 
 Diferencias deliberadas con `houghLines.m`:
@@ -40,6 +41,17 @@ Diferencias deliberadas con `houghLines.m`:
     - el ángulo medio usa `arctan2` sobre las medias de seno y coseno;
       `meanAngles` del original es equivalente en [-pi/2, pi/2] y su rama
       degenerada no se reproduce.
+    - **pico = máximo local del acumulador** (no toda celda >= umbral, como en
+      `houghLines.m:55-57`), el grupo exige rho y theta cercanos (el original
+      agrupa solo por rho, `houghLines.m:76`), la dirección del grupo es la
+      del pico más votado (no `meanAngles` de direcciones ajenas), y se
+      rechazan las candidatas con dispersión angular > `MAX_DESV_THETA` o de
+      rho > `MAX_DESV_RHO` (el original no limita la dispersión de rho y una
+      colina de ruido horizontal gana por conteo sin ser recta). La selección
+      es por masa de votos, no por conteo de picos. Con un trazo ancho el
+      criterio del original inventa una recta: en Imag0000.bmp devolvía
+      theta 8,20° con desviación 2004,6 px. Decisión del usuario, 2026-12-14:
+      no conservar la fidelidad al original aquí.
 """
 
 from dataclasses import dataclass
@@ -60,6 +72,28 @@ MAX_DIST_PX_MIN = 30.0
 
 # Factor de la fusión `reduce` del original (`sigma = 2.7 * max(DesvStd)`).
 FACTOR_SIGMA = 2.7
+
+# --- Divergencia deliberada con `houghLines.m` (decisión del usuario, 2026-12-14) ---
+# El original toma como «pico» toda celda >= percent*max (`houghLines.m:55-57`),
+# agrupa solo por rho (`houghLines.m:76`) y promedia después ángulos distintos
+# (`meanAngles`). Con un trazo ancho eso produce una candidata inventada (en
+# Imag0000.bmp: theta 8,20°, desviación 2004,6 px). Aquí pico = máximo local,
+# el grupo exige rho Y theta cercanos, la dirección del grupo es la del pico
+# más votado (nunca un promedio de direcciones ajenas) y se rechazan las
+# candidatas con demasiada dispersión angular (falla cerrado).
+# Máxima separación angular entre picos de un mismo grupo (2°).
+TOL_AGRUPACION_THETA = np.pi / 90.0
+# Dispersión angular máxima de una candidata; por encima se rechaza (10°).
+MAX_DESV_THETA = np.pi / 18.0
+# Dispersión máxima de rho dentro de una candidata (20 px). El original no la
+# limita: una colina del acumulador (p. ej. todo el ruido horizontal de la
+# escena encadenado en theta = -90°) junta picos a lo largo de cientos de px de
+# rho y gana por conteo sin ser una recta. Falla cerrado.
+MAX_DESV_RHO = 20.0
+# Techo de `sigma` en la fusión: el original usa 2.7*max(desv), que con una
+# candidata inventada de desv 2004,6 px valía 5413 px y fundía todo el
+# acumulador en una sola recta.
+MAX_SIGMA_FUSION = 60.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,9 +150,44 @@ def _validar_parametros(percent: float, max_dist_px: float) -> tuple[float, floa
     return percent, max_dist_px
 
 
-def _angulo_medio(thetas: np.ndarray) -> float:
-    """Media circular de ángulos con `arctan2` de las medias de seno y coseno."""
-    return float(np.arctan2(np.sin(thetas).mean(), np.cos(thetas).mean()))
+def _delta_angular(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Diferencia angular mínima entre ángulos de recta (período pi), en rad."""
+    d = np.abs(np.asarray(a, dtype=float) - np.asarray(b, dtype=float))
+    return np.minimum(d, np.pi - d)
+
+
+def _delta_angular_escalar(a: float, b: float) -> float:
+    """Igual que `_delta_angular`, pero devuelve un `float` de Python.
+
+    `float()` sobre un array de tamaño uno no es portable: en versiones de
+    numpy anteriores a 1.25 lanza `TypeError`, así que la comparación escalar
+    del bucle no puede pasar por la versión vectorizada.
+    """
+    d = abs(float(a) - float(b))
+    return d if d <= np.pi - d else np.pi - d
+
+
+def _maximos_locales(acumulador: np.ndarray) -> np.ndarray:
+    """Máscara booleana de las celdas >= que sus 8 vecinas (máximo local)."""
+    alto, ancho = acumulador.shape
+    pad = np.zeros((alto + 2, ancho + 2), dtype=acumulador.dtype)
+    pad[1:-1, 1:-1] = acumulador
+    es_maximo = np.ones(acumulador.shape, dtype=bool)
+    for df in range(3):
+        for dc in range(3):
+            if df == 1 and dc == 1:
+                continue
+            es_maximo &= acumulador >= pad[df:df + alto, dc:dc + ancho]
+    return es_maximo
+
+
+def _dispersion_angular(thetas: np.ndarray) -> float:
+    """Desviación estándar circular de ángulos de recta (período pi), en rad."""
+    z = np.exp(2j * np.asarray(thetas, dtype=float))
+    r = min(float(np.abs(z.mean())), 1.0)
+    if r <= 0.0:
+        return np.pi / 2.0
+    return float(0.5 * np.sqrt(-2.0 * np.log(r)))
 
 
 def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -166,18 +235,23 @@ def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarra
 
 def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCENT_MIN,
                       max_dist_px: float = MAX_DIST_PX_MIN) -> CandidatasLineas:
-    """Agrupa los picos del acumulador y devuelve todas las candidatas.
+    """Agrupa los picos del acumulador y devuelve las candidatas coherentes.
 
-    Dos picos consecutivos (ordenados por rho) forman el mismo grupo cuando su
-    distancia en rho es menor o igual a `max_dist_px`.
+    Divergencia deliberada con `houghLines.m` (decisión del usuario,
+    2026-12-14): un **pico** es un máximo local del acumulador (no toda celda
+    sobre el umbral), y dos picos forman el mismo grupo cuando distan en rho
+    menos o igual a `max_dist_px` **y** en theta menos o igual a
+    `TOL_AGRUPACION_THETA`. La dirección de un grupo es la del pico con más
+    votos, nunca un promedio de direcciones distintas, y los grupos con
+    dispersión angular mayor a `MAX_DESV_THETA` se rechazan (falla cerrado).
 
     Parámetros:
         puntos (numpy.ndarray): Matriz `(N, 2)` con las coordenadas `(x, y)`.
         imagen (numpy.ndarray): Imagen 2D; solo se usa su forma.
         percent (float): Fracción del máximo del acumulador que actúa como
             umbral de pico; debe estar en [0.6, 0.9].
-        max_dist_px (float): Distancia máxima en px para agrupar picos; debe
-            ser mayor o igual a 30.
+        max_dist_px (float): Distancia máxima en rho px para agrupar picos;
+            debe ser mayor o igual a 30.
 
     Retorna:
         candidatas (CandidatasLineas): Las candidatas agrupadas, con los
@@ -198,57 +272,72 @@ def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = P
         return vacio
 
     umbral = maximo * percent
-    filas, columnas = np.nonzero(acumulador >= umbral)
+    picos = _maximos_locales(acumulador) & (acumulador >= umbral)
+    filas, columnas = np.nonzero(picos)
     if filas.size == 0:
         return vacio
 
-    # Orden por rho creciente; `nonzero` ya devuelve columnas ascendentes.
-    orden = np.argsort(filas, kind="stable")
+    # Orden por rho creciente y, dentro de cada rho, por theta creciente.
+    orden = np.lexsort((columnas, filas))
     filas = filas[orden]
     columnas = columnas[orden]
     rhos_pico = rhos[filas]
     thetas_pico = thetas[columnas]
     votos_pico = acumulador[filas, columnas]
 
-    cortes = np.flatnonzero(np.diff(rhos_pico) > max_dist_px) + 1
+    cortes = np.flatnonzero(
+        (np.diff(rhos_pico) > max_dist_px)
+        | (_delta_angular(thetas_pico[1:], thetas_pico[:-1]) > TOL_AGRUPACION_THETA)
+    ) + 1
     grupos = np.split(np.arange(filas.size), cortes)
 
-    rhos_c = np.empty(len(grupos), dtype=float)
-    thetas_c = np.empty(len(grupos), dtype=float)
-    conteo_c = np.empty(len(grupos), dtype=np.int64)
-    masa_c = np.empty(len(grupos), dtype=np.int64)
-    desviaciones = np.empty(len(grupos), dtype=float)
-    for i, grupo in enumerate(grupos):
-        rhos_c[i] = rhos_pico[grupo].mean()
-        thetas_c[i] = _angulo_medio(thetas_pico[grupo])
-        conteo_c[i] = int(grupo.size)
-        masa_c[i] = int(votos_pico[grupo].sum())
-        desviaciones[i] = (
+    rhos_c = []
+    thetas_c = []
+    conteo_c = []
+    masa_c = []
+    desviaciones = []
+    for grupo in grupos:
+        desv_rho = (
             0.0 if grupo.size == 1 else float(np.std(rhos_pico[grupo], ddof=1))
         )
+        if desv_rho > MAX_DESV_RHO:
+            continue  # falla cerrado: el grupo se extiende demasiado en rho
+        if _dispersion_angular(thetas_pico[grupo]) > MAX_DESV_THETA:
+            continue  # falla cerrado: el grupo mezcla direcciones ajenas
+        rhos_c.append(float(rhos_pico[grupo].mean()))
+        # Dirección del pico más votado del grupo, no la media angular.
+        thetas_c.append(float(thetas_pico[grupo][int(np.argmax(votos_pico[grupo]))]))
+        conteo_c.append(int(grupo.size))
+        masa_c.append(int(votos_pico[grupo].sum()))
+        desviaciones.append(desv_rho)
 
+    if not rhos_c:
+        return vacio
     return CandidatasLineas(
-        rhos=rhos_c,
-        thetas=thetas_c,
-        conteos=conteo_c,
-        masas=masa_c,
-        desviaciones=desviaciones,
+        rhos=np.asarray(rhos_c, dtype=float),
+        thetas=np.asarray(thetas_c, dtype=float),
+        conteos=np.asarray(conteo_c, dtype=np.int64),
+        masas=np.asarray(masa_c, dtype=np.int64),
+        desviaciones=np.asarray(desviaciones, dtype=float),
     )
 
 
 def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> CandidatasLineas:
-    """Fusiona candidatas cuya rho difiere en menos o igual a `sigma`.
+    """Fusiona candidatas cercanas en rho **y** en theta.
 
-    Reconstrucción de la fusión `reduce` que `houghLines.m:114` aplica antes de
-    seleccionar: se ordenan las candidatas por rho y se fusionan las
-    consecutivas cuya diferencia de rho no supera `sigma`, sumando el conteo de
-    picos y la masa de votos y promediando rho y theta.
+    Divergencia deliberada con `houghLines.m` (decisión del usuario,
+    2026-12-14): el original fusiona solo por rho, así que candidatas de
+    direcciones distintas se promedian en una recta que no existe. Aquí se
+    fusionan las consecutivas (ordenadas por rho) cuya diferencia de rho no
+    supera `sigma` **y** cuya diferencia angular no supera
+    `TOL_AGRUPACION_THETA`; la dirección del grupo fusionado es la de la
+    candidata de mayor masa, no la media angular.
 
     Parámetros:
         candidatas (CandidatasLineas): Candidatas tal como las devuelve
             `candidatas_lineas`.
-        sigma (float): Distancia máxima de fusión; en el pipeline es
-            `2.7 * max(candidatas.desviaciones)`.
+        sigma (float): Distancia máxima de fusión en rho; en el pipeline es
+            `min(2.7 * max(candidatas.desviaciones), MAX_SIGMA_FUSION)`.
 
     Retorna:
         Un nuevo `CandidatasLineas` fusionado. La desviación de un grupo de una
@@ -278,7 +367,10 @@ def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> Candidatas
     masa_votos = masa_votos[orden]
     desviaciones = desviaciones[orden]
 
-    cortes = np.flatnonzero(np.diff(rhos) > sigma) + 1
+    cortes = np.flatnonzero(
+        (np.diff(rhos) > sigma)
+        | (_delta_angular(thetas[1:], thetas[:-1]) > TOL_AGRUPACION_THETA)
+    ) + 1
     grupos = np.split(np.arange(rhos.size), cortes)
 
     rhos_r = np.empty(len(grupos), dtype=float)
@@ -288,7 +380,8 @@ def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> Candidatas
     desviaciones_r = np.empty(len(grupos), dtype=float)
     for i, grupo in enumerate(grupos):
         rhos_r[i] = rhos[grupo].mean()
-        thetas_r[i] = _angulo_medio(thetas[grupo])
+        # Dirección de la candidata más votada del grupo, no la media angular.
+        thetas_r[i] = thetas[grupo][int(np.argmax(masa_votos[grupo]))]
         conteo_r[i] = int(conteo_picos[grupo].sum())
         masa_r[i] = int(masa_votos[grupo].sum())
         desviaciones_r[i] = (
@@ -306,9 +399,69 @@ def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> Candidatas
     )
 
 
+def direcciones_candidatas(
+    puntos: np.ndarray,
+    imagen: np.ndarray,
+    percent: float = PERCENT_MIN,
+    max_dist_px: float = MAX_DIST_PX_MIN,
+    max_direcciones: int = 3,
+    separacion_min: float = np.pi / 12.0,
+) -> list[tuple[float, float, int, int, float]]:
+    """Las mejores candidatas con direcciones mutuamente separadas, por masa.
+
+    La dirección del trazo no siempre es la estructura dominante del Hough: en
+    Imag0000.bmp los bordes horizontales de la escena superan en masa a las
+    orillas verticales del trazo. Por eso el llamador puede probar varias
+    direcciones (p. ej. hasta que el contraste de la franja elija una) en vez
+    de quedarse solo con la de mayor masa.
+
+    Parámetros:
+        puntos (numpy.ndarray): Matriz `(N, 2)` con las coordenadas `(x, y)`.
+        imagen (numpy.ndarray): Imagen 2D; solo se usa su forma.
+        percent (float): Fracción del máximo del acumulador; en [0.6, 0.9].
+        max_dist_px (float): Distancia máxima de agrupación; mayor o igual a 30.
+        max_direcciones (int): Máximo de direcciones devueltas.
+        separacion_min (float): Separación angular mínima entre dos direcciones
+            devueltas (por defecto 15°); las candidatas más cercanas en theta se
+            descartan en favor de la de mayor masa.
+
+    Retorna:
+        Lista de tuplas `(rho, theta, conteo_picos, masa_votos, desviacion)`,
+        ordenadas por masa descendente. Vacía si no hay candidatas.
+    """
+    candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
+    if candidatas.rhos.size == 0:
+        return []
+
+    sigma = min(FACTOR_SIGMA * float(candidatas.desviaciones.max()), MAX_SIGMA_FUSION)
+    fusionadas = reducir_candidatas(candidatas, sigma)
+
+    orden = np.argsort(-fusionadas.masas, kind="stable")
+    resultado: list[tuple[float, float, int, int, float]] = []
+    for i in orden.tolist():
+        theta = float(fusionadas.thetas[i])
+        if any(
+            _delta_angular_escalar(theta, t) < separacion_min
+            for _, t, _, _, _ in resultado
+        ):
+            continue
+        resultado.append(
+            (
+                float(fusionadas.rhos[i]),
+                theta,
+                int(fusionadas.conteos[i]),
+                int(fusionadas.masas[i]),
+                float(fusionadas.desviaciones[i]),
+            )
+        )
+        if len(resultado) >= max_direcciones:
+            break
+    return resultado
+
+
 def hough_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCENT_MIN,
                  max_dist_px: float = MAX_DIST_PX_MIN) -> tuple[float, float, int, int, float] | None:
-    """Devuelve la recta candidata con más picos agrupados.
+    """Devuelve la recta candidata con mayor masa de votos.
 
     Parámetros:
         puntos (numpy.ndarray): Matriz `(N, 2)` con las coordenadas `(x, y)`.
@@ -319,18 +472,22 @@ def hough_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCEN
 
     Retorna:
         `(rho, theta, conteo_picos, masa_votos, desviacion)` de la candidata
-        con más picos agrupados; en empate, la de mayor masa. `None` si no hay
-        puntos o ninguna celda supera el umbral.
+        con mayor masa de votos; en empate, la de más picos agrupados. `None`
+        si no hay puntos o ninguna celda supera el umbral.
     """
     candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
     if candidatas.rhos.size == 0:
         return None
 
-    sigma = FACTOR_SIGMA * float(candidatas.desviaciones.max())
+    # Techo de sigma (d divergencia con el original): sin cota, una candidata
+    # inventada de desviación grande funde todo el acumulador en una recta.
+    sigma = min(FACTOR_SIGMA * float(candidatas.desviaciones.max()), MAX_SIGMA_FUSION)
     fusionadas = reducir_candidatas(candidatas, sigma)
 
-    # Clave primaria: más picos; desempate: mayor masa.
-    orden = np.lexsort((-fusionadas.masas, -fusionadas.conteos))
+    # Clave primaria: mayor masa (votos del grupo); desempate: más picos.
+    # Con picos = máximos locales el conteo ya no discrimina (el ruido fino
+    # produce muchos máximos débiles); la masa concentra la evidencia real.
+    orden = np.lexsort((-fusionadas.conteos, -fusionadas.masas))
     indice = int(orden[0])
 
     return (

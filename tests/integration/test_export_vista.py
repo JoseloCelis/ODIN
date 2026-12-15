@@ -235,7 +235,7 @@ def test_tras_una_corrida_sin_medicion_el_item_vuelve_a_insensible(
         umbralRosinYOtsu=lambda *_args, **_kwargs: (0.5, 0.6)
     )
     controlador.DoubleTh = SimpleNamespace(EdgeTrack_Hyst=lambda *_args: bordes)
-    controlador.HoughLineas = SimpleNamespace(hough_lineas=lambda *_args: None)
+    controlador.HoughLineas = SimpleNamespace(direcciones_candidatas=lambda *_args: [])
     win.mostrar_alerta = lambda *_args, **_kwargs: None
 
     controlador.establecer_geometria(1)  # Recta
