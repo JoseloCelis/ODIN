@@ -8,8 +8,13 @@ S1 y S6):
 - Cada candidata expone DOS métricas: el conteo de picos agrupados (`p` del
   original, su criterio de selección) y la masa del acumulador sumada sobre
   las celdas del grupo (S1).
+- Divergencia deliberada con `houghLines.m` (decisión del usuario,
+  2026-12-14): pico = **máximo local** del acumulador (no toda celda sobre el
+  umbral), el grupo exige rho y theta cercanos, la dirección del grupo es la
+  del pico más votado y se rechazan las candidatas con dispersión angular >
+  `MAX_DESV_THETA`.
 - Antes de seleccionar, las candidatas se fusionan con `reduce` con
-  `sigma = 2.7 * max(desv_std)` (S1).
+  `sigma = min(2.7 * max(desv_std), MAX_SIGMA_FUSION)` (techo añadido).
 - `hough_lineas` devuelve la candidata con más picos agrupados; ante empate,
   la de mayor masa (S1).
 - Rechaza `percent` fuera de [0.6, 0.9] y `max_dist_px` menor a 30 (S1).
@@ -30,6 +35,7 @@ from src.odin.Procesamiento.models.hough_lineas import (
     CandidatasLineas,
     acumulador_lineas,
     candidatas_lineas,
+    direcciones_candidatas,
     hough_lineas,
     reducir_candidatas,
 )
@@ -251,14 +257,24 @@ def test_candidata_expone_conteo_de_picos_y_masa():
     assert candidatas.desviaciones[0] == pytest.approx(0.0, abs=1e-9)
 
 
-def test_la_masa_es_la_suma_del_acumulador_en_el_grupo():
+def test_la_masa_es_la_suma_de_los_picos_maximos_locales():
+    """Pico = máximo local >= umbral; conteo y masa se toman solo de esos picos."""
     alto, ancho = 200, 200
     imagen = np.zeros((alto, ancho), dtype=np.uint8)
     puntos = _recta_vertical(ancho, alto, 40, y0=10, y1=89)  # 80 puntos
 
-    acumulador, rhos, thetas = acumulador_lineas(puntos, imagen)
+    acumulador, _, _ = acumulador_lineas(puntos, imagen)
     umbral = acumulador.max() * 0.6
-    filas, columnas = np.nonzero(acumulador >= umbral)
+    pad = np.zeros((acumulador.shape[0] + 2, acumulador.shape[1] + 2), dtype=acumulador.dtype)
+    pad[1:-1, 1:-1] = acumulador
+    es_maximo = np.ones(acumulador.shape, dtype=bool)
+    for df in range(3):
+        for dc in range(3):
+            if df == 1 and dc == 1:
+                continue
+            es_maximo &= acumulador >= pad[df:df + acumulador.shape[0], dc:dc + acumulador.shape[1]]
+    filas, columnas = np.nonzero(es_maximo & (acumulador >= umbral))
+    assert filas.size >= 1
     masa_esperada = int(acumulador[filas, columnas].sum())
 
     candidatas = candidatas_lineas(puntos, imagen)
@@ -267,22 +283,25 @@ def test_la_masa_es_la_suma_del_acumulador_en_el_grupo():
     assert candidatas.masas[0] == masa_esperada
 
 
-def test_ranking_por_conteo_de_picos():
-    """La vertical tiene 3 picos y la diagonal 1: gana la vertical."""
+def test_ranking_por_masa_de_votos():
+    """Dos picos en un grupo (misma dirección, masa 160) ganan a un pico suelto (masa 80)."""
     alto, ancho = 200, 200
     imagen = np.zeros((alto, ancho), dtype=np.uint8)
-    vertical = _recta_vertical(ancho, alto, 40, y0=10, y1=89)   # 80 puntos
-    diagonal = _recta_diagonal(ancho, alto, 20, 109)             # 90 puntos
-    puntos = np.vstack([vertical, diagonal])
+    vertical_a = _recta_vertical(ancho, alto, 40, y0=10, y1=89)   # 80 puntos
+    vertical_b = _recta_vertical(ancho, alto, 55, y0=10, y1=89)   # 80 puntos, 15 px de a
+    vertical_c = _recta_vertical(ancho, alto, 150, y0=10, y1=89)  # 80 puntos, lejos
+    puntos = np.vstack([vertical_a, vertical_b, vertical_c])
 
     candidatas = candidatas_lineas(puntos, imagen)
-    assert set(candidatas.conteos.tolist()) == {3, 1}
+    assert sorted(candidatas.conteos.tolist()) == [1, 2]
 
     rho, theta, conteo_mejor, masa_mejor, _ = hough_lineas(puntos, imagen)
 
-    assert rho == pytest.approx(40.0, abs=0.6)
-    assert conteo_mejor == 3
-    assert masa_mejor == int(candidatas.masas[candidatas.conteos.argmax()])
+    assert masa_mejor == 160
+    assert conteo_mejor == 2
+    assert theta == pytest.approx(0.0, abs=np.radians(1.0))
+    assert 40.0 <= rho <= 55.0
+    assert masa_mejor == int(candidatas.masas[candidatas.masas.argmax()])
 
 
 def test_empate_por_conteo_se_resuelve_por_masa():
@@ -321,6 +340,9 @@ def test_dos_rectas_separadas_generan_dos_candidatas():
 
 
 def test_dos_rectas_cercanas_se_unen_con_max_dist_grande():
+    """Con max_dist_px grande las dos rectas caen en un grupo, pero ese grupo
+    abarca 80 px de rho (desv ≈ 56,6 px > MAX_DESV_RHO) y se rechaza: no es una
+    recta. Con el max_dist por defecto son dos candidatas separadas."""
     alto, ancho = 200, 200
     imagen = np.zeros((alto, ancho), dtype=np.uint8)
     puntos = np.vstack([
@@ -329,13 +351,11 @@ def test_dos_rectas_cercanas_se_unen_con_max_dist_grande():
     ])
 
     candidatas = candidatas_lineas(puntos, imagen, max_dist_px=90.0)
+    assert candidatas.rhos.size == 0  # grupo con desv 56,6 px > MAX_DESV_RHO: se rechaza
 
-    assert candidatas.rhos.size == 1
-    assert candidatas.rhos[0] == pytest.approx(80.0, abs=0.1)
-    assert candidatas.conteos[0] == 2
-    assert candidatas.masas[0] == 362
-    # std muestral (N-1) de {40, 120}
-    assert candidatas.desviaciones[0] == pytest.approx(np.sqrt(3200.0), abs=0.1)
+    separadas = candidatas_lineas(puntos, imagen)  # max_dist_px = 30 por defecto
+    assert separadas.rhos.size == 2
+    assert separadas.conteos.tolist() == [1, 1]
 
 
 def test_hough_lineas_cuadra_con_la_candidata_de_mas_picos():
@@ -543,3 +563,173 @@ def test_el_modelo_no_importa_capas_de_ui():
     prohibidos = {"gi", "cairo", "Gtk", "Gdk", "Adw"}
 
     assert not (set(importados) & prohibidos)
+
+
+# ---------------------------------------------------------------------------
+# Divergencia deliberada con el original: la dirección devuelta debe existir
+# ---------------------------------------------------------------------------
+
+def _recta_por_rho_theta(rho: float, theta: float, alto: int, ancho: int) -> np.ndarray:
+    """Puntos de la recta `x*cos(theta) + y*sin(theta) = rho` dentro de la imagen."""
+    coseno, seno = np.cos(theta), np.sin(theta)
+    y = np.arange(0, alto, dtype=float)
+    if abs(seno) > 1e-9:
+        x = (rho - y * seno) / coseno
+    else:
+        x = np.full(alto, rho / coseno, dtype=float)
+    dentro = (x >= 0) & (x < ancho) & (y >= 0) & (y < alto)
+    return np.column_stack([x[dentro], y[dentro]])
+
+
+def test_no_devuelve_una_direccion_que_no_esta_en_los_datos():
+    """Dos rectas de direcciones distintas no pueden promediarse en una tercera.
+
+    `houghLines.m:76` agrupa los picos solo por rho, así que dos rectas con el
+    mismo rho y direcciones distintas caen en el mismo grupo y su theta sale del
+    promedio angular: una recta que no existe en la imagen. En el BMP real ese
+    promedio fue `theta` 8,20° con desviación de 2004,6 px. Divergencia
+    deliberada con el original (decisión del usuario, 2026-12-14).
+    """
+    alto, ancho = 1200, 1200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    direcciones = (0.10, -0.10)
+    puntos = np.vstack(
+        [_recta_por_rho_theta(600.0, theta, alto, ancho) for theta in direcciones]
+    )
+
+    resultado = hough_lineas(puntos, imagen)
+
+    assert resultado is not None
+    theta = resultado[1]
+    assert any(abs(theta - real) < np.radians(1.0) for real in direcciones), (
+        "theta devuelto "
+        f"{np.degrees(theta):.2f}° no es ninguna de las direcciones reales "
+        f"{sorted(round(float(np.degrees(real)), 2) for real in direcciones)}"
+    )
+
+
+def test_dos_orillas_paralelas_no_se_promedian_en_un_rho_intermedio():
+    """Un trazo de 291 px tiene dos orillas: la candidata no puede caer entre ellas."""
+    alto, ancho = 1200, 1200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    orillas = (100.0, 391.0)
+    puntos = np.vstack(
+        [_recta_por_rho_theta(rho, 0.0, alto, ancho) for rho in orillas]
+    )
+
+    resultado = hough_lineas(puntos, imagen)
+
+    assert resultado is not None
+    rho = resultado[0]
+    assert min(abs(rho - orilla) for orilla in orillas) <= 2.0, (
+        f"rho devuelto {rho:.1f} px no es ninguna orilla real {orillas}"
+    )
+
+
+def test_ninguna_candidata_tiene_direccion_intermedia_inexistente():
+    """Con dos direcciones reales a ±5,73° ninguna candidata puede tener |theta| chico."""
+    alto, ancho = 1200, 1200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    puntos = np.vstack(
+        [_recta_por_rho_theta(600.0, theta, alto, ancho) for theta in (0.10, -0.10)]
+    )
+
+    candidatas = candidatas_lineas(puntos, imagen)
+
+    assert candidatas.rhos.size >= 1
+    assert np.all(np.abs(candidatas.thetas) > np.radians(3.0)), (
+        "hay candidatas con theta intermedio: "
+        f"{np.round(np.degrees(candidatas.thetas), 2)}"
+    )
+
+
+def test_rechaza_candidata_con_dispersion_angular_alta():
+    """30 rectas del mismo rho con direcciones de 0° a 43,5° forman un grupo con
+    dispersión angular > `MAX_DESV_THETA`: se rechaza (falla cerrado) y no queda
+    ninguna candidata. Una recta real, en cambio, sí sobrevive."""
+    alto, ancho = 1200, 1200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    dispersas = np.vstack(
+        [_recta_por_rho_theta(600.0, np.radians(1.5 * k), alto, ancho) for k in range(30)]
+    )
+    real = _recta_por_rho_theta(600.0, np.radians(1.15), alto, ancho)
+
+    assert candidatas_lineas(dispersas, imagen).rhos.size == 0
+    assert candidatas_lineas(real, imagen).rhos.size >= 1
+
+
+def test_reducir_no_fusiona_direcciones_distintas():
+    """Dos candidatas a 5 px en rho pero a 0,5 rad en theta no se fusionan."""
+    candidatas = _candidatas(
+        rhos=[100.0, 105.0],
+        thetas=[0.0, 0.5],
+        conteos=[3, 4],
+        masas=[30, 40],
+        desviaciones=[0.0, 0.0],
+    )
+
+    fusion = reducir_candidatas(candidatas, 60.0)
+
+    assert fusion.rhos.size == 2
+
+
+def test_reducir_toma_la_direccion_de_la_candidata_de_mayor_masa():
+    """Al fusionar, theta sale de la candidata más votada, no de la media angular."""
+    candidatas = _candidatas(
+        rhos=[100.0, 105.0],
+        thetas=[0.0, 0.01],
+        conteos=[3, 4],
+        masas=[30, 40],
+        desviaciones=[0.0, 0.0],
+    )
+
+    fusion = reducir_candidatas(candidatas, 60.0)
+
+    assert fusion.rhos.size == 1
+    assert fusion.thetas[0] == pytest.approx(0.01)
+    assert fusion.conteos[0] == 7
+    assert fusion.masas[0] == 70
+
+
+# ---------------------------------------------------------------------------
+# Direcciones candidatas (probar varias direcciones, no solo la de mayor masa)
+# ---------------------------------------------------------------------------
+
+def test_direcciones_candidatas_devuelve_direcciones_separadas_por_masa():
+    """Una escena con recta vertical y horizontal fuerte devuelve ambas direcciones."""
+    alto, ancho = 400, 400
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    vertical = _recta_vertical(ancho, alto, 100)          # 391 puntos, theta 0
+    horizontal = _recta_horizontal(ancho, alto, 200)       # 391 puntos, theta 90°
+    puntos = np.vstack([vertical, horizontal])
+
+    direcciones = direcciones_candidatas(puntos, imagen)
+
+    assert len(direcciones) == 2
+    assert {round(abs(np.degrees(d[1]))) for d in direcciones} == {0, 90}
+    # Ordenadas por masa descendente.
+    assert direcciones[0][3] >= direcciones[1][3]
+
+
+def test_direcciones_candidatas_no_repeta_direcciones_cercanas():
+    """Dos candidatas a 0° y 5° son la misma dirección: solo cuenta la de mayor masa."""
+    alto, ancho = 400, 400
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    fuerte = _recta_vertical(ancho, alto, 100)            # theta 0, 381 puntos
+    y_corta = np.arange(0, 60, dtype=float)               # recta a 5° con pocos puntos
+    debil = np.column_stack(
+        [(300.0 - y_corta * np.sin(np.radians(5.0))) / np.cos(np.radians(5.0)), y_corta]
+    )
+    puntos = np.vstack([fuerte, debil])
+
+    direcciones = direcciones_candidatas(puntos, imagen, separacion_min=np.radians(15.0))
+
+    assert len(direcciones) == 1
+    assert abs(direcciones[0][1]) < np.radians(1.0)
+
+
+def test_direcciones_candidatas_vacia_sin_puntos():
+    imagen = np.zeros((50, 50), dtype=np.uint8)
+    puntos = np.empty((0, 2), dtype=float)
+
+    assert direcciones_candidatas(puntos, imagen) == []

@@ -26,6 +26,8 @@ from src.odin.Procesamiento.models.hough_lineas import (
     NUM_THETAS,
     PASO_RHO,
     PASO_THETA,
+    FACTOR_SIGMA,
+    MAX_SIGMA_FUSION,
     CandidatasLineas,
     acumulador_lineas,
     candidatas_lineas,
@@ -97,8 +99,9 @@ def test_prop_candidatas_invariantes(alto, ancho, puntos_unitarios):
     assert np.all(np.abs(candidatas.rhos) <= diag_len + 1e-9)
     assert np.all(candidatas.thetas >= -np.pi / 2 - 1e-9)
     assert np.all(candidatas.thetas <= np.pi / 2 + 1e-9)
-    # Los grupos son disjuntos y están ordenados por rho creciente.
-    assert np.all(np.diff(candidatas.rhos) > 0.0)
+    # Los grupos están ordenados por rho creciente (puede haber dos grupos con
+    # el mismo rho si sus direcciones difieren: el corte es por rho Y theta).
+    assert np.all(np.diff(candidatas.rhos) >= -1e-12)
 
 
 @given(
@@ -122,13 +125,15 @@ def test_prop_hough_lineas_es_la_candidata_de_mas_picos(alto, ancho, puntos_unit
         assert resultado is None
         return
 
-    orden = np.lexsort((-candidatas.masas, -candidatas.conteos))
+    sigma = min(FACTOR_SIGMA * float(candidatas.desviaciones.max()), MAX_SIGMA_FUSION)
+    fusionadas = reducir_candidatas(candidatas, sigma)
+    orden = np.lexsort((-fusionadas.conteos, -fusionadas.masas))
     indice = int(orden[0])
-    assert resultado[0] == pytest.approx(candidatas.rhos[indice])
-    assert resultado[1] == pytest.approx(candidatas.thetas[indice])
-    assert resultado[2] == int(candidatas.conteos[indice])
-    assert resultado[3] == int(candidatas.masas[indice])
-    assert resultado[4] == pytest.approx(candidatas.desviaciones[indice])
+    assert resultado[0] == pytest.approx(fusionadas.rhos[indice])
+    assert resultado[1] == pytest.approx(fusionadas.thetas[indice])
+    assert resultado[2] == int(fusionadas.conteos[indice])
+    assert resultado[3] == int(fusionadas.masas[indice])
+    assert resultado[4] == pytest.approx(fusionadas.desviaciones[indice])
 
 
 @given(
@@ -144,7 +149,8 @@ def test_prop_reducir_candidatas_conserva_sumas(rhos, sigma):
     n = rhos.size
     candidatas = CandidatasLineas(
         rhos=rhos,
-        thetas=np.linspace(-np.pi / 2, np.pi / 2, max(n, 1))[:n],
+        # Misma dirección para todas: la fusión exige rho Y theta cercanos.
+        thetas=np.zeros(n, dtype=float),
         conteos=np.ones(n, dtype=np.int64),
         masas=np.ones(n, dtype=np.int64),
         desviaciones=np.zeros(n, dtype=float),

@@ -214,7 +214,7 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
         ),
         "LSC": Mock(Circulo_simple=Mock(return_value=(1.0, 2.0, 10.0, 0.0))),
         "HoughLineas": Mock(
-            hough_lineas=Mock(return_value=(5.0, 0.1, 3, 10, 0.5))
+            direcciones_candidatas=Mock(return_value=[(5.0, 0.1, 3, 10, 0.5)])
         ),
         "LineaRobusta": Mock(
             euc_space=Mock(return_value=np.array([0.0, 0.0, 1.0, 0.0])),
@@ -304,7 +304,7 @@ def test_criterio_1_el_operador_fija_circulo_y_el_pipeline_obede(monkeypatch):
     controlador._tarea_pesada_computacional()
 
     modulos["aproxHough"].hough_circles_vectorizado.assert_called_once()
-    modulos["HoughLineas"].hough_lineas.assert_not_called()
+    modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert ventana.exitos == 1
 
 
@@ -323,7 +323,7 @@ def test_criterio_1_el_operador_fija_recta_y_el_pipeline_obede(monkeypatch):
 
     controlador._tarea_pesada_computacional()
 
-    modulos["HoughLineas"].hough_lineas.assert_called_once()
+    modulos["HoughLineas"].direcciones_candidatas.assert_called_once()
     modulos["aproxHough"].hough_circles_vectorizado.assert_not_called()
     assert ventana.exitos == 1
 
@@ -352,7 +352,7 @@ def test_criterio_2_automatico_consulta_y_usa_la_propuesta(monkeypatch):
 
     assert len(llamadas) == 1
     modulos["aproxHough"].hough_circles_vectorizado.assert_called_once()
-    modulos["HoughLineas"].hough_lineas.assert_not_called()
+    modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert "0.900" in (ventana.row_geometria.subtitle or "")
 
 
@@ -395,7 +395,7 @@ def test_criterio_2_automatico_no_adivina_cuando_falla_cerrado(monkeypatch):
     controlador._tarea_pesada_computacional()
 
     modulos["aproxHough"].hough_circles_vectorizado.assert_not_called()
-    modulos["HoughLineas"].hough_lineas.assert_not_called()
+    modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert ventana.exitos == 0
 
 
@@ -425,7 +425,7 @@ def test_criterio_3_sin_decision_reporta_candidatos_confianza_y_evidencia(monkey
     controlador._tarea_pesada_computacional()
 
     modulos["aproxHough"].hough_circles_vectorizado.assert_not_called()
-    modulos["HoughLineas"].hough_lineas.assert_not_called()
+    modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert ventana.exitos == 0
     assert ventana.alertas == []  # no hay excepción críptica
     assert ventana.btn_procesar.sensitive is True
@@ -457,7 +457,7 @@ def test_criterio_4_recta_ejecuta_las_etapas_10_y_11(monkeypatch):
 
     controlador._tarea_pesada_computacional()
 
-    modulos["HoughLineas"].hough_lineas.assert_called_once()
+    modulos["HoughLineas"].direcciones_candidatas.assert_called_once()
     modulos["LineaRobusta"].linea_robusta.assert_called_once()
     modulos["aproxHough"].hough_circles_vectorizado.assert_not_called()
     modulos["circleFilter"].find_circle.assert_not_called()
@@ -599,7 +599,7 @@ def test_criterio_4_circulo_ejecuta_las_etapas_7_8_9(monkeypatch):
     modulos["aproxHough"].hough_circles_vectorizado.assert_called_once()
     modulos["circleFilter"].find_circle.assert_called_once()
     modulos["LSC"].Circulo_simple.assert_called_once()
-    modulos["HoughLineas"].hough_lineas.assert_not_called()
+    modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert ventana.exitos == 1
 
 

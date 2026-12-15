@@ -22,8 +22,7 @@ import numpy as np
 from gi.repository import Gio, GLib, Gtk
 
 from ..Procesamiento import EvidenciaGeometria, Geometria, clasificar_geometria
-from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas
-from ..Procesamiento import seleccionar_trazo_por_intensidad
+from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas, picos_de_rho
 from ..Ajustes import medir_trazo
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
 from ..utils.recorte import Recorte
@@ -304,7 +303,7 @@ class OdinController:
         # también cuando falla. Sin medición, cualquier afirmación de
         # rendimiento es una suposición.
         cronometro = CronometroEtapas()
-
+        # #184: el total es tiempo de pared y por eso puede incluir espera
         try:
             registro.debug("Hilo secundario: Iniciando convoluciones...")
             resultadosProcesamiento = {}
@@ -613,14 +612,16 @@ class OdinController:
         """Etapas ⑩→⑪: Hough de rectas y ajuste robusto."""
         cronometro = cronometro or CronometroEtapas()
         with cronometro.etapa("⑩ Hough de rectas"):
-            candidata = self.HoughLineas.hough_lineas(puntos_borde, DetectedEdges)
-        if candidata is None:
+            direcciones = self.HoughLineas.direcciones_candidatas(
+                puntos_borde, DetectedEdges
+            )
+        if not direcciones:
             self._reportar_fallo(
                 plan, "La transformada de Hough no encontró rectas candidatas."
             )
             return False
 
-        rho, theta, conteo, masa, desviacion = candidata
+        rho, theta, conteo, masa, desviacion = direcciones[0]
 
         # Medir trazo grueso (T3): las orillas del trazo son dos picos casi
         # paralelos de Hough; se mide solo entre los puntos de ese par.
@@ -635,43 +636,42 @@ class OdinController:
         gy_para_medir = gy
         theta_para_medir = theta
 
-        from ..Procesamiento import picos_de_rho
+        from ..Procesamiento import mejor_direccion_trazo
 
-        # Orillas del trazo: máximos locales del perfil de rho en la dirección
-        # de la candidata principal, a resolución de bin del acumulador.
+        # La dirección del trazo no siempre es la estructura dominante del Hough:
+        # en Imag0000.bmp los bordes horizontales de la escena superan en masa a
+        # las orillas verticales del trazo. Se prueban las direcciones candidatas
+        # por masa y gana la cuyo par de trazo tiene mayor contraste contra el
+        # fondo; si ninguna da contraste, se conserva la primera con pares.
+        elegido: tuple | None = None
         with cronometro.etapa("⑪ Perfil de orillas"):
-            rhos_picos, conteos_picos, semianchuras = picos_de_rho(
-                puntos_borde, theta
+            for _, theta_d, _, _, _ in direcciones:
+                rhos_picos, conteos_picos, semianchuras = picos_de_rho(
+                    puntos_borde, theta_d
+                )
+                thetas_picos = np.full(rhos_picos.shape, theta_d)
+                pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
+                if pares and elegido is None:
+                    elegido = (theta_d, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares[0])
+
+        with cronometro.etapa("⑪ Selección de trazo por contraste"):
+            mejor = mejor_direccion_trazo(
+                self.current_image, puntos_refinados, direcciones
             )
-            thetas_picos = np.full(rhos_picos.shape, theta)
-            # El par de mayor evidencia es el trazo principal: es el mismo
-            # criterio relativo que usa Hough para elegir candidata, y evita
-            # anclar en un borde exterior que no es orilla de trazo.
-            pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
-        # S9: la evidencia de Hough mide alineación, no intensidad, así que no
-        # distingue una franja oscura de una clara —en 600mm todos los pares
-        # consecutivos son franjas—. El trazo se elige por el contraste de su
-        # interior contra el fondo, y la polaridad sale de la propia imagen: con
-        # trazo claro sobre fondo oscuro gana la franja clara. Si ninguna franja
-        # se aparta del fondo, el criterio se abstiene y manda la evidencia.
+        if mejor is not None:
+            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par, _contraste = mejor
+            elegido = (theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par)
+
         par: tuple[int, int] | None = None
-        if pares:
-            par = seleccionar_trazo_por_intensidad(
-                self.current_image,
-                puntos_refinados,
-                rhos_picos,
-                thetas_picos,
-                pares,
-                conteos_picos,
-                semianchuras,
-            )
-            if par is None:
-                par = pares[0]
+        if elegido is not None:
+            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par = elegido
+            theta_para_medir = theta
 
         if par is not None:
-            mascara_a, mascara_b = asignar_puntos_a_orillas(
-                puntos_refinados, rhos_picos, thetas_picos, par, semianchuras
-            )
+            with cronometro.etapa("⑪ Asignación de puntos a orillas"):
+                mascara_a, mascara_b = asignar_puntos_a_orillas(
+                    puntos_refinados, rhos_picos, thetas_picos, par, semianchuras
+                )
             # Ambas orillas del mismo trazo alimentan la medición; `medir_trazo`
             # las vuelve a separar por signo del gradiente.
             mascara_par = mascara_a | mascara_b
