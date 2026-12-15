@@ -187,3 +187,23 @@ def test_medir_trazo_sin_rhos_rechaza_la_imagen():
 
     with pytest.raises(ValueError, match="imagen"):
         medir_trazo(puntos, gx, gy, theta, imagen=_imagen_banda())
+
+
+def test_sin_perfil_medible_no_sustituye_el_ancho_en_silencio():
+    """R2-001: si el perfil no cruza, no se devuelve el ancho por rectas.
+
+    El ancho por rectas y el ancho por perfil son definiciones distintas: con
+    `rhos` e `imagen` el llamador pidió la del perfil, así que una medición
+    imposible es `None` (sin medición), nunca el número de la otra definición
+    presentado como si fuera el pedido.
+    """
+    theta = 0.0
+    imagen = np.full((120, 200), 128, dtype=np.uint8)  # plano: sin cruces
+    puntos = np.vstack([_puntos_en_rho(60.0, theta), _puntos_en_rho(100.0, theta)])
+    gx, gy = _gradientes_de_banda(
+        puntos, theta, np.where(np.arange(puntos.shape[0]) % 2 == 0, 1.0, -1.0)
+    )
+
+    assert medir_trazo(puntos, gx, gy, theta, rhos=(60.0, 100.0), imagen=imagen) is None
+    # Sin pedir el perfil, el camino de rectas sigue disponible y mide.
+    assert medir_trazo(puntos, gx, gy, theta) is not None

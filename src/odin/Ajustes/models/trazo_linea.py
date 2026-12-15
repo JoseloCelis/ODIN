@@ -390,6 +390,12 @@ def medir_trazo(
         )
         if imagen is not None:
             ancho_perfil = ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)
+            if ancho_perfil is None:
+                # El ancho por perfil y el ancho por rectas son definiciones
+                # distintas: si se pidió el perfil y no se puede medir, no hay
+                # medición (None). Devolver el número de la otra definición
+                # presentaría como pedido algo que no se midió (R2-001).
+                return None
 
     if len(puntos_a) < minimo_puntos or len(puntos_b) < minimo_puntos:
         return None
