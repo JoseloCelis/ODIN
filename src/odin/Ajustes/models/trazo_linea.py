@@ -71,6 +71,26 @@ class MedicionTrazo:
     puntos_b: np.ndarray
 
 
+@dataclass(frozen=True, slots=True)
+class BordesTrazo:
+    """Orillas de un trazo medidas sobre el perfil de intensidad.
+
+    Las cuatro cifras salen de la misma medición: los dos cruces al 50 % del
+    contraste local y lo que de ellos se deriva. `ancho` es la distancia entre
+    los cruces y `centro` su punto medio, ambos sobre la normal de la franja.
+
+    Attributes:
+        ancho (float): Distancia entre los dos cruces, en píxeles.
+        centro (float): rho del punto medio de los cruces.
+        borde_bajo (float): rho del cruce del fondo bajo.
+        borde_alto (float): rho del cruce del fondo alto.
+    """
+    ancho: float
+    centro: float
+    borde_bajo: float
+    borde_alto: float
+
+
 def _como_puntos(puntos: np.ndarray, nombre: str) -> np.ndarray:
     """Valida y convierte una nube de puntos (N, 2) a float.
 
@@ -294,7 +314,28 @@ def ancho_por_perfil(
     if cruce_alto <= cruce_bajo:
         return None
 
-    return cruce_alto - cruce_bajo, 0.5 * (cruce_bajo + cruce_alto)
+    return BordesTrazo(
+        ancho=float(cruce_alto - cruce_bajo),
+        centro=float(0.5 * (cruce_bajo + cruce_alto)),
+        borde_bajo=float(cruce_bajo),
+        borde_alto=float(cruce_alto),
+    )
+
+
+def _recta_en_rho(normal: np.ndarray, rho: float, direccion: np.ndarray) -> np.ndarray:
+    """Recta con dirección dada y desplazamiento `rho` sobre la normal.
+
+    El punto de anclaje es `rho * normal`, de modo que su proyección sobre la
+    normal vale `rho`: así la recta cae exactamente sobre el cruce medido.
+    """
+    return np.array(
+        [
+            float(rho * normal[0]),
+            float(rho * normal[1]),
+            float(direccion[0]),
+            float(direccion[1]),
+        ]
+    )
 
 
 def _como_rhos(rhos, nombre: str) -> tuple[float, float]:
@@ -375,7 +416,7 @@ def medir_trazo(
         )
 
     normal = np.array([np.cos(theta), np.sin(theta)])
-    ancho_perfil: Optional[tuple[float, float]] = None
+    bordes: Optional[BordesTrazo] = None
     if rhos is None:
         if imagen is not None:
             raise ValueError(
@@ -389,8 +430,8 @@ def medir_trazo(
             puntos, normal, rho_bajo, rho_alto
         )
         if imagen is not None:
-            ancho_perfil = ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)
-            if ancho_perfil is None:
+            bordes = ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)
+            if bordes is None:
                 # El ancho por perfil y el ancho por rectas son definiciones
                 # distintas: si se pidió el perfil y no se puede medir, no hay
                 # medición (None). Devolver el número de la otra definición
@@ -403,13 +444,19 @@ def medir_trazo(
     linea_a = linea_mc(puntos_a)
     linea_b = linea_mc(puntos_b)
 
-    if ancho_perfil is None:
+    if bordes is None:
         # Ancho: distancia perpendicular media entre las dos rectas.
         dist_a_a_b = dist_p_recta(puntos_a, linea_b)
         dist_b_a_b = dist_p_recta(puntos_b, linea_a)
         ancho = float(np.mean(np.concatenate([dist_a_a_b, dist_b_a_b])))
     else:
-        ancho, rho_centro = ancho_perfil
+        # Las orillas reportadas son los cruces medidos, no las crestas del
+        # gradiente que alimentaron el Hough: una cresta cae fuera del borde
+        # visible y la recta dibujada contradiría el ancho medido. La dirección
+        # la aporta el ajuste de cada orilla; el rho, el perfil.
+        ancho = bordes.ancho
+        linea_a = _recta_en_rho(normal, bordes.borde_bajo, linea_a[2:4])
+        linea_b = _recta_en_rho(normal, bordes.borde_alto, linea_b[2:4])
 
     # Centro: recta media derivada (promedio de centros y direcciones). Las
     # direcciones de SVD son unitarias pero su signo es arbitrario: se alinean
@@ -424,12 +471,12 @@ def medir_trazo(
     norma = float(np.hypot(centro_dir[0], centro_dir[1]))
     if norma > 0.0:
         centro_dir = centro_dir / norma
-    if ancho_perfil is not None:
+    if bordes is not None:
         # El centro pasa por el punto medio de los dos cruces, con la dirección
         # media de las rectas ajustadas: el ancho y el centro se refieren a la
         # misma referencia sobre la normal.
         base = 0.5 * (linea_a[:2] + linea_b[:2])
-        base = base + (rho_centro - float(base @ normal)) * normal
+        base = base + (bordes.centro - float(base @ normal)) * normal
         centro_x, centro_y = float(base[0]), float(base[1])
 
     centro = np.array([centro_x, centro_y, centro_dir[0], centro_dir[1]])

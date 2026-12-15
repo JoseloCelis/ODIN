@@ -70,7 +70,8 @@ def test_ancho_por_perfil_mide_una_banda_oscura_simetrica():
     """Una banda de 40 px entre fondos iguales mide 40 px."""
     imagen = _imagen_banda()
 
-    ancho, centro_rho = ancho_por_perfil(imagen, 0.0, 60.0, 100.0)
+    bordes = ancho_por_perfil(imagen, 0.0, 60.0, 100.0)
+    ancho, centro_rho = bordes.ancho, bordes.centro
 
     assert ancho == pytest.approx(40.0, abs=0.5)
     assert centro_rho == pytest.approx(80.0, abs=0.5)
@@ -80,7 +81,7 @@ def test_ancho_por_perfil_usa_el_fondo_local_de_cada_lado():
     """S3: con fondos distintos (60 y 220) el ancho sigue siendo 40 px."""
     imagen = _imagen_banda(fondo_bajo=60, fondo_alto=220)
 
-    ancho, _centro = ancho_por_perfil(imagen, 0.0, 60.0, 100.0)
+    ancho = ancho_por_perfil(imagen, 0.0, 60.0, 100.0).ancho
 
     assert ancho == pytest.approx(40.0, abs=1.0)
 
@@ -90,7 +91,8 @@ def test_ancho_por_perfil_mide_a_lo_largo_de_la_normal_con_trazo_inclinado():
     theta = np.deg2rad(10.0)
     imagen = _imagen_banda(alto=200, ancho=200, theta=theta)
 
-    ancho, centro_rho = ancho_por_perfil(imagen, theta, 60.0, 100.0)
+    bordes = ancho_por_perfil(imagen, theta, 60.0, 100.0)
+    ancho, centro_rho = bordes.ancho, bordes.centro
 
     assert ancho == pytest.approx(40.0, abs=1.0)
     assert centro_rho == pytest.approx(80.0, abs=1.0)
@@ -207,3 +209,40 @@ def test_sin_perfil_medible_no_sustituye_el_ancho_en_silencio():
     assert medir_trazo(puntos, gx, gy, theta, rhos=(60.0, 100.0), imagen=imagen) is None
     # Sin pedir el perfil, el camino de rectas sigue disponible y mide.
     assert medir_trazo(puntos, gx, gy, theta) is not None
+
+
+def test_las_orillas_reportadas_son_los_cruces_del_perfil():
+    """Las rectas reportadas caen sobre los cruces, no sobre las crestas.
+
+    El ancho, el centro y las dos rectas tienen que describir la misma
+    medición: si las rectas quedaran en las crestas del gradiente (que caen
+    fuera del borde visible) la línea dibujada contradiría el ancho informado.
+    """
+    theta = 0.0
+    rho_a, rho_b = 60.0, 100.0
+    imagen = _imagen_banda(theta=theta, rho_bajo=rho_a, rho_alto=rho_b)
+    puntos = np.vstack(
+        [
+            _puntos_en_rho(rho_a, theta),
+            _puntos_en_rho(rho_b, theta),
+            # Crestas corridas hacia afuera: el ajuste no debe mandar el rho.
+            _puntos_en_rho(rho_a - 6.0, theta),
+            _puntos_en_rho(rho_b + 6.0, theta),
+        ]
+    )
+    signos = np.where(np.arange(puntos.shape[0]) % 2 == 0, 1.0, -1.0)
+    gx, gy = _gradientes_de_banda(puntos, theta, signos)
+
+    medicion = medir_trazo(puntos, gx, gy, theta, rhos=(rho_a, rho_b), imagen=imagen)
+    assert medicion is not None
+    normal = np.array([np.cos(theta), np.sin(theta)])
+
+    rho_linea_a = float(medicion.linea_a[:2] @ normal)
+    rho_linea_b = float(medicion.linea_b[:2] @ normal)
+    rho_centro = float(medicion.centro[:2] @ normal)
+
+    assert rho_linea_b > rho_linea_a
+    assert abs((rho_linea_b - rho_linea_a) - medicion.ancho) < 0.05
+    assert abs(rho_centro - 0.5 * (rho_linea_a + rho_linea_b)) < 0.05
+    assert abs(rho_linea_a - rho_a) < 1.0
+    assert abs(rho_linea_b - rho_b) < 1.0
