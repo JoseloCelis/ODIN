@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.9](https://github.com/JoseloCelis/ODIN/compare/v0.13.8...v0.13.9) (2026-12-15)
+
+
+### Bug Fixes
+
+* **ajustes:** medir el ancho del trazo sobre el perfil a media altura ([#208](https://github.com/JoseloCelis/ODIN/issues/208)) ([#212](https://github.com/JoseloCelis/ODIN/issues/212)) ([8bf0127](https://github.com/JoseloCelis/ODIN/commit/8bf012723ec8caf1457cf6b3c4af0350e834094c))
+
 ## [0.13.8](https://github.com/JoseloCelis/ODIN/compare/v0.13.7...v0.13.8) (2026-12-15)
 
 
