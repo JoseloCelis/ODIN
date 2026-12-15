@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.8](https://github.com/JoseloCelis/ODIN/compare/v0.13.7...v0.13.8) (2026-12-15)
+
+
+### Bug Fixes
+
+* **procesamiento:** Hough de rectas mide el trazo correcto y 20x más rápido (divergencia deliberada del original) ([#209](https://github.com/JoseloCelis/ODIN/issues/209)) ([61a93b2](https://github.com/JoseloCelis/ODIN/commit/61a93b2dc062a02c503d212a11099fc9bc8ea450))
+
 ## [0.13.7](https://github.com/JoseloCelis/ODIN/compare/v0.13.6...v0.13.7) (2026-12-14)
 
 
