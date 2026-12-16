@@ -17,8 +17,8 @@ todo diseño y encuadra a 1440×1200.
 | `04-resultados-pipeline.html` | 04 - Resultados del Pipeline (8 Vistas) | 1440×900 |
 | `05-pipeline-workflow.html` | 05 - Pipeline Workflow (9 Etapas) | 1440×900 |
 | `06-interactive-viewer.html` | 06 - Visor Interactivo (Circulo) | 1440×900 |
-| `08-visor-interactivo-trazo.html` | 08 - Visor Interactivo (Trazo Medido) | 1440×900 |
 | `07-operador-compacto.html` | 07 - Operador Compacto | 1440×900 |
+| `08-visor-interactivo-trazo.html` | 08 - Visor Interactivo (Trazo Medido) | 1440×900 |
 
 Los ocho espejos se generan desde la geometría real del board. El board `01`
 muestra los 59 tokens del set `ODIN System` (21 colores, 13 tamaños, 3 pesos,
