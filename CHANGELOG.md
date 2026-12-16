@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/JoseloCelis/ODIN/compare/v0.13.9...v0.14.0) (2026-12-16)
+
+
+### Features
+
+* **medicion:** declarar la definicion del ancho y exportarla al final ([#214](https://github.com/JoseloCelis/ODIN/issues/214)) ([e99c41a](https://github.com/JoseloCelis/ODIN/commit/e99c41a85206505a030888ac0d352c6d72b2a02d))
+* **vistas:** pintar la geometria medida sobre la pestana bordes ([#215](https://github.com/JoseloCelis/ODIN/issues/215)) ([feb8ec7](https://github.com/JoseloCelis/ODIN/commit/feb8ec718c7d308b087ad9585ab6d39370fe6d35))
+
 ## [0.13.9](https://github.com/JoseloCelis/ODIN/compare/v0.13.8...v0.13.9) (2026-12-15)
 
 
