@@ -50,6 +50,7 @@ def _medir(win: OdinMainWindow) -> None:
         linea_a=np.array([432.49, 205.0, 1.0, 0.0]),
         linea_b=np.array([490.97, 205.0, 1.0, 0.0]),
         ancho=58.3727,
+        definicion="rectas",
         centro=np.array([461.73, 205.0, 1.0, 0.0]),
         puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
         puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),

@@ -27,7 +27,7 @@ CABECERA_CIRCULOS = (
 CABECERA_LINEAS = (
     "fecha_hora,imagen,origen,confianza,ancho_px,centro_x_px,centro_y_px,"
     "orilla_a_x_px,orilla_a_y_px,orilla_a_cos_x,orilla_a_cos_y,"
-    "orilla_b_x_px,orilla_b_y_px,orilla_b_cos_x,orilla_b_cos_y\r\n"
+    "orilla_b_x_px,orilla_b_y_px,orilla_b_cos_x,orilla_b_cos_y,definicion\r\n"
 )
 
 
@@ -65,6 +65,7 @@ def trazo(ancho: float = 58.3727) -> MedicionTrazo:
         centro=np.array([461.73, 205.00, 1.0, 0.0]),
         puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
         puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),
+        definicion="perfil",
     )
 
 
@@ -92,7 +93,7 @@ def test_csv_de_lineas_coincide_byte_a_byte():
     esperado = (
         CABECERA_LINEAS
         + "2026-12-02T10:00:00,img150.bmp,automatico,0.870,58.373,461.730,"
-        "205.000,432.490,205.000,1.000,0.000,490.970,205.000,1.000,0.000"
+        "205.000,432.490,205.000,1.000,0.000,490.970,205.000,1.000,0.000,perfil"
     )
     assert destino.read_bytes() == esperado.encode("utf-8")
 
@@ -120,6 +121,7 @@ def test_las_columnas_declaradas_son_las_que_se_escriben():
         "orilla_b_y_px",
         "orilla_b_cos_x",
         "orilla_b_cos_y",
+        "definicion",
     )
 
 

@@ -57,6 +57,7 @@ def _trazo() -> MedicionTrazo:
         linea_a=np.array([432.49, 205.0, 1.0, 0.0]),
         linea_b=np.array([490.97, 205.0, 1.0, 0.0]),
         ancho=58.3727,
+        definicion="rectas",
         centro=np.array([461.73, 205.0, 1.0, 0.0]),
         puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
         puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),
@@ -134,6 +135,8 @@ def test_exporta_lineas_a_csv(tmp_path: Path) -> None:
     assert "58.373" in texto
     # El archivo de la recta no lleva columnas de círculo (S8).
     assert "radio_px" not in texto
+    # La definición que produjo el ancho viaja como última columna (#214).
+    assert texto.endswith(",rectas")
 
 
 def test_exporta_lineas_a_xlsx(tmp_path: Path) -> None:

@@ -603,6 +603,8 @@ class OdinController:
             linea_a=medicion.linea_a + salto,
             linea_b=medicion.linea_b + salto,
             ancho=medicion.ancho,
+            # La traslación mueve coordenadas, no la procedencia del ancho.
+            definicion=medicion.definicion,
             centro=medicion.centro + salto,
             puntos_a=medicion.puntos_a + desplazamiento,
             puntos_b=medicion.puntos_b + desplazamiento,
