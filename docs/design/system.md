@@ -116,7 +116,7 @@ Alfas calibrados para fondo `#1A1A1A`: con 5 % y 10 % de negro la sombra bajaba 
 
 Ocho boards: `01 System Design Tokens` (1440×1200, el system board canónico) y los siete artboards de 1440×900 — `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline (8 Vistas)` · `05 Pipeline Workflow (9 Etapas)` · `06 Visor Interactivo (Círculo)` · `07 Operador Compacto` · `08 Visor Interactivo (Trazo Medido)`.
 
-`04` cuenta las **8 vistas** del `Adw.ViewStack`; las **9 etapas** del pipeline son el board `05`. Todo lo que los boards muestran y la app todavía no implementa lleva una etiqueta `PROPUESTA` en `#F5C211` al lado del elemento (export CSV, gráfica Matplotlib, zoom, panel de Hough, semianchuras, modo operador compacto), y el board `07` lleva además una nota de alcance bajo su título.
+`04` cuenta las **8 vistas** del `Adw.ViewStack`; las **9 etapas** del pipeline son el board `05`. Todo lo que los boards muestran y la app todavía no implementa lleva una etiqueta `PROPUESTA` en `#F5C211` al lado del elemento (export CSV, gráfica Matplotlib, zoom, panel de Hough, semianchuras, modo operador compacto), y el board `07` lleva además una nota de alcance bajo su título. Los boards `06` y `08` (el visor) quedaron sin etiqueta `PROPUESTA` por decisión del usuario (2026-12-16): su geometría se implementa en la issue #215.
 
 `06` y `08` son el mismo visor en dos estados de medición excluyentes — nunca se muestran círculo y trazo a la vez: `06` con el círculo detectado (LSC) y su ROI de recorte, `08` con el trazo medido (dos orillas, línea de centro y cota de ancho) y el panel en ángulo normal, distancia al origen, ancho del trazo y residual RMS.
 
