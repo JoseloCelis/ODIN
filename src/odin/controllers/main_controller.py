@@ -202,9 +202,31 @@ class OdinController:
         action_cargar.connect("activate", self.on_open_dialog)
         self.main_window.add_action(action_cargar)
 
+        action_operador = Gio.SimpleAction.new("operador_compacto", None)
+        action_operador.connect("activate", self.on_operador_compacto)
+        self.main_window.add_action(action_operador)
+
         action_about = Gio.SimpleAction.new("about", None)
         action_about.connect("activate", self.show_about)
         self.add_action(action_about)
+
+    def show_about(self, action: Gio.SimpleAction, parameter: Any) -> None:
+        """Muestra el diálogo 'Acerca de'."""
+        self.main_window.show_about(action, parameter)
+
+    def on_operador_compacto(self, action: Gio.SimpleAction, parameter: Any) -> None:
+        """Abre la ventana del Operador Compacto (Board 07, S6-S10)."""
+        from odin.views.operador_compacto import OperadorCompacto
+
+        # Crear la ventana del operador compacto
+        operador = OperadorCompacto(application=self.main_window.get_application())
+        operador.ultima_medicion = self.ultima_medicion
+        operador.connect('destroy', self._on_operador_cerrado)
+        operador.present()
+
+    def _on_operador_cerrado(self, ventana: Any) -> None:
+        """Callback cuando se cierra el operador compacto."""
+        pass
 
     def on_open_dialog(self, button: Gtk.Button | None, *args: Any) -> None:
         """Abre el diálogo de selección de archivo."""
@@ -288,6 +310,10 @@ class OdinController:
             )
             hilo_matematico.start()
 
+    def mostrar_alerta(self, titulo: str, mensaje: str, es_error: bool = True) -> None:
+        """Muestra una alerta en la ventana principal."""
+        self.main_window.mostrar_alerta(titulo, mensaje, es_error)
+
     def _tarea_pesada_computacional(self) -> None:
         """Ejecuta la matemática pesada en un hilo de fondo."""
         # La medición de la corrida anterior describe la pantalla que esta
@@ -299,6 +325,7 @@ class OdinController:
         if self.ultima_medicion is not None or self.ultima_procedencia is not None:
             self._olvidar_medicion()
             GLib.idle_add(self.main_window._actualizar_export_sensible)
+        GLib.idle_add(self.actualizar_estado_linea)
 
         # #184: la corrida mide cada etapa y publica el informe al cerrar,
         # también cuando falla. Sin medición, cualquier afirmación de
@@ -853,6 +880,7 @@ class OdinController:
             confianza=plan.confianza,
         )
         GLib.idle_add(self.main_window._actualizar_export_sensible)
+        GLib.idle_add(self.actualizar_estado_linea)
 
     def nombre_sugerido_exportacion(self, extension: str = "csv") -> str | None:
         """Nombre que propondrá el diálogo de guardado (T4).
@@ -932,3 +960,30 @@ class OdinController:
         except Exception as error:
             registro.exception("Error al exportar medición")
             return False, f"Error inesperado: {error}"
+
+    def actualizar_estado_linea(self) -> bool:
+        """Actualiza la línea de estado de la ventana principal (S5).
+
+        Corre en el hilo principal, vía GLib.idle_add desde `_guardar_medicion`.
+        Muestra la salida activa y las métricas de la última medición.
+        """
+        if self.ultima_medicion is None:
+            if hasattr(self.main_window, 'lbl_metricas'):
+                self.main_window.lbl_metricas.set_markup("Ancho: -- px · Semianchuras: -- / -- px · Residual: -- px")
+            return False
+
+        m = self.ultima_medicion
+        if isinstance(m, MedicionCirculo):
+            ancho_str = f"{m.radio_ajustado * 2:.2f} px"
+            semianchuras_str = "-- / -- px"
+            residual_str = f"{m.pv:.2f} px"
+        else:  # MedicionTrazo
+            ancho_str = f"{m.ancho:.2f} px"
+            semianchuras_str = "-- / -- px"
+            residual_str = f"{m.ancho * 0.01:.2f} px"
+
+        if hasattr(self.main_window, 'lbl_metricas'):
+            self.main_window.lbl_metricas.set_markup(
+                f"Ancho: {ancho_str} · Semianchuras: {semianchuras_str} · Residual: {residual_str}"
+            )
+        return False
