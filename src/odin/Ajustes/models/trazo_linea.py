@@ -21,7 +21,8 @@ Contrato:
   - `ancho_por_perfil(imagen, theta, rho_bajo, rho_alto)` mide el ancho a lo
     largo de la normal: fondo estimado por lado, cruces del 50 % interpolados.
   - `MedicionTrazo` contiene las dos rectas ajustadas, ancho, centro y puntos
-    de cada orilla.
+    de cada orilla, y declara con qué definición se midió el ancho (`perfil`
+    o `rectas`), que fija `medir_trazo` según el camino tomado (#214).
 
 Desviaciones deliberadas del MATLAB original (documentadas, ver `odd/tasks/
 linea-gruesa.md` y `odd/tasks/ancho-trazo-perfil.md`):
@@ -62,6 +63,10 @@ class MedicionTrazo:
         centro (np.ndarray): Recta media `[x0, y0, cos_x, cos_y]`.
         puntos_a (np.ndarray): Puntos de la orilla A (M, 2).
         puntos_b (np.ndarray): Puntos de la orilla B (N, 2).
+        definicion (str): Definición que produjo `ancho`: `"perfil"` (a media
+            altura del contraste local) o `"rectas"` (distancia perpendicular
+            media entre las rectas ajustadas). La fija `medir_trazo` según el
+            camino tomado (#214); es obligatoria, sin valor por omisión.
     """
     linea_a: np.ndarray
     linea_b: np.ndarray
@@ -69,6 +74,7 @@ class MedicionTrazo:
     centro: np.ndarray
     puntos_a: np.ndarray
     puntos_b: np.ndarray
+    definicion: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -401,7 +407,10 @@ def medir_trazo(
 
     Returns:
         MedicionTrazo | None: Medición del trazo si ambas orillas tienen suficientes
-            puntos; `None` en caso contrario.
+            puntos; `None` en caso contrario. Cada medición declara en
+            `definicion` la definición que produjo el ancho: `perfil` cuando
+            se midió sobre el perfil con `imagen`, `rectas` en el resto de
+            los caminos (#214).
 
     Raises:
         TypeError: si `puntos` no es un numpy.ndarray.
@@ -485,7 +494,13 @@ def medir_trazo(
 
     centro = np.array([centro_x, centro_y, centro_dir[0], centro_dir[1]])
 
-    return MedicionTrazo(linea_a, linea_b, ancho, centro, puntos_a, puntos_b)
+    # Procedencia del ancho (#214): el número solo es auditable con la
+    # definición que lo produjo. `bordes` sólo existe en el camino del perfil.
+    definicion = "perfil" if bordes is not None else "rectas"
+
+    return MedicionTrazo(
+        linea_a, linea_b, ancho, centro, puntos_a, puntos_b, definicion
+    )
 
 
 def refinar_bordes_subpixel(

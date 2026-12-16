@@ -537,6 +537,7 @@ def test_t3_trazo_grueso_muestra_ancho_y_centro(monkeypatch):
         linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
         linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
         ancho=10.0,
+        definicion="rectas",
         centro=np.array([0.0, 5.0, 1.0, 0.0]),
         puntos_a=np.array([[1.0, 1.0]]),
         puntos_b=np.array([[1.0, 9.0]])
@@ -739,6 +740,7 @@ def test_t5_recta_con_trazo_guarda_medicion_tipada(monkeypatch):
         linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
         linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
         ancho=10.0,
+        definicion="rectas",
         centro=np.array([0.0, 5.0, 1.0, 0.0]),
         puntos_a=np.array([[1.0, 1.0]]),
         puntos_b=np.array([[1.0, 9.0]]),
@@ -790,6 +792,8 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
         linea_a=np.array([432.49, 205.0, 1.0, 0.0]),
         linea_b=np.array([490.97, 205.0, 1.0, 0.0]),
         ancho=58.3727,
+        # Valor distintivo: la traslación al marco completo debe conservarlo.
+        definicion="perfil",
         centro=np.array([461.73, 205.0, 1.0, 0.0]),
         puntos_a=np.array([[432.5, 200.0], [432.5, 210.0]]),
         puntos_b=np.array([[491.0, 200.0], [491.0, 210.0]]),
@@ -800,6 +804,8 @@ def test_t5_recta_guarda_la_medicion_en_el_marco_de_la_imagen_completa(
 
     medicion = controlador.ultima_medicion
     assert isinstance(medicion, MedicionTrazo)
+    # La traslación mueve coordenadas, no la procedencia del ancho (#214).
+    assert medicion.definicion == "perfil"
     desplazamiento = controlador.recorte_actual.desplazamiento
 
     # Centro, orillas y puntos, juntos, en el marco de la imagen completa.
@@ -891,6 +897,7 @@ def test_s5_recortar_imagen_real_trae_el_marco_a_ambas_ramas(monkeypatch):
         linea_a=np.array([12.0, 5.0, 1.0, 0.0]),
         linea_b=np.array([28.0, 5.0, 1.0, 0.0]),
         ancho=3.0,
+        definicion="rectas",
         centro=np.array([20.0, 12.5, 1.0, 0.0]),
         puntos_a=np.array([[12.0, 8.0]]),
         puntos_b=np.array([[28.0, 8.0]]),
@@ -969,6 +976,7 @@ def test_sin_corrida_previa_ambas_ramas_midieron_con_desplazamiento_cero(
         linea_a=np.array([10.0, 20.0, 1.0, 0.0]),
         linea_b=np.array([10.0, 30.0, 1.0, 0.0]),
         ancho=10.0,
+        definicion="rectas",
         centro=np.array([10.0, 25.0, 1.0, 0.0]),
         puntos_a=np.array([[10.0, 20.0]]),
         puntos_b=np.array([[10.0, 30.0]]),
@@ -994,6 +1002,7 @@ def test_t5_recta_fallback_tambien_entrega_medicion_tipada(monkeypatch):
         linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
         linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
         ancho=10.0,
+        definicion="rectas",
         centro=np.array([0.0, 5.0, 1.0, 0.0]),
         puntos_a=np.array([[1.0, 1.0]]),
         puntos_b=np.array([[1.0, 9.0]]),
@@ -1051,6 +1060,7 @@ def test_corrida_sin_medicion_borra_la_medicion_anterior(monkeypatch):
         linea_a=np.array([0.0, 0.0, 1.0, 0.0]),
         linea_b=np.array([0.0, 10.0, 1.0, 0.0]),
         ancho=10.0,
+        definicion="rectas",
         centro=np.array([0.0, 5.0, 1.0, 0.0]),
         puntos_a=np.array([[1.0, 1.0]]),
         puntos_b=np.array([[1.0, 9.0]]),

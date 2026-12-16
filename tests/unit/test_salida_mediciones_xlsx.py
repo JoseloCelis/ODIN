@@ -67,6 +67,7 @@ def trazo(ancho: float = 58.3727) -> MedicionTrazo:
         centro=np.array([12.5, 23.0]),
         puntos_a=np.array([[10.0, 20.0], [15.0, 20.0], [20.0, 20.0]]),
         puntos_b=np.array([[10.0, 26.0], [15.0, 26.0], [20.0, 26.0]]),
+        definicion="rectas",
     )
 
 
@@ -158,14 +159,16 @@ def test_escribe_cabecera_y_una_fila_de_linea(tmp_path):
 
 
 @pytest.mark.parametrize(
-    ("escribir", "medicion", "columnas_de_texto"),
+    ("escribir", "medicion", "columnas_de_texto", "columnas_de_texto_al_final"),
     [
-        (escribir_circulos_xlsx, circulo, 3),
-        (escribir_lineas_xlsx, trazo, 3),
+        (escribir_circulos_xlsx, circulo, 3, 0),
+        (escribir_lineas_xlsx, trazo, 3, 1),
     ],
     ids=["circulos", "lineas"],
 )
-def test_los_numeros_son_numeros_y_no_texto(tmp_path, escribir, medicion, columnas_de_texto):
+def test_los_numeros_son_numeros_y_no_texto(
+    tmp_path, escribir, medicion, columnas_de_texto, columnas_de_texto_al_final
+):
     """Un número escrito como texto no se puede sumar en Excel; se verifica en las dos geometrías."""
     destino = tmp_path / "medicion.xlsx"
     escribir(medicion(), procedencia_automatica(), destino)
@@ -175,7 +178,12 @@ def test_los_numeros_son_numeros_y_no_texto(tmp_path, escribir, medicion, column
 
     texto = tipos[:columnas_de_texto]
     assert texto == ["s"] * columnas_de_texto, "texto: fecha, imagen y origen"
-    assert all(tipo is None for tipo in tipos[columnas_de_texto:]), "los números no llevan atributo de tipo"
+    fin_numeros = len(tipos) - columnas_de_texto_al_final
+    assert all(tipo is None for tipo in tipos[columnas_de_texto:fin_numeros]), (
+        "los números no llevan atributo de tipo"
+    )
+    cola = tipos[fin_numeros:]
+    assert cola == ["s"] * columnas_de_texto_al_final, "texto: definicion al final"
 
 
 def test_el_formato_de_los_numeros_es_de_tres_decimales(tmp_path):

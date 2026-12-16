@@ -62,6 +62,7 @@ def mediciones_trazo(draw):
         centro=draw(RECTA),
         puntos_a=draw(PUNTOS),
         puntos_b=draw(PUNTOS),
+        definicion=draw(st.sampled_from(["perfil", "rectas"])),
     )
 
 
@@ -114,7 +115,7 @@ def test_cualquier_circulo_produce_un_csv_releible_de_diez_columnas(medicion, pr
 
 @given(medicion=mediciones_trazo(), procedencia=procedencias())
 @settings(max_examples=100)
-def test_cualquier_trazo_produce_un_csv_releible_de_quince_columnas(medicion, procedencia):
+def test_cualquier_trazo_produce_un_csv_releible_de_dieciseis_columnas(medicion, procedencia):
     destino = Path("/tmp/odin_prop_lineas.csv")
 
     escribir_lineas_csv(medicion, procedencia, destino)
@@ -123,7 +124,8 @@ def test_cualquier_trazo_produce_un_csv_releible_de_quince_columnas(medicion, pr
 
     assert tuple(cabecera) == COLUMNAS_LINEAS
     assert len(fila) == len(COLUMNAS_LINEAS)
-    _verificar_numeros(fila[4:])
+    _verificar_numeros(fila[4:15])
+    assert fila[15] in ("perfil", "rectas")
     assert texto.count("\r\n") == 1
 
     assert float(fila[4]) == pytest_approx(medicion.ancho)

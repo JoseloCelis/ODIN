@@ -14,6 +14,9 @@ Contrato (S2, S3, S8, S11):
   - `Procedencia` registra quién decidió la geometría (`operador` o
     `automatico`) y con qué confianza; es lo único que el archivo dice de sí
     mismo además de los valores medidos.
+  - La definición que produjo el ancho viaja como última columna
+    (`definicion`, `perfil` o `rectas`): un número sin su procedencia no es
+    auditable (#214). Las 15 columnas previas no cambian de orden ni de valor.
   - XLSX: mismas columnas y mismos valores, pero con los números como números
     (formato `0.000` en la celda, no texto) para que el operador pueda sumar
     una columna en Excel. El import de `xlsxwriter` es perezoso: la aplicación
@@ -69,6 +72,7 @@ COLUMNAS_LINEAS = (
     "orilla_b_y_px",
     "orilla_b_cos_x",
     "orilla_b_cos_y",
+    "definicion",
 )
 
 # Un tipo por columna, en el mismo orden que su `COLUMNAS_*`. El test que compara
@@ -102,6 +106,7 @@ TIPOS_LINEAS = (
     "numero",
     "numero",
     "numero",
+    "texto",
 )
 
 FORMATO_DECIMAL = "0.000"
@@ -234,6 +239,9 @@ def _celdas_lineas(medicion: MedicionTrazo, procedencia: Procedencia) -> list[ob
         float(linea_b[1]),
         float(linea_b[2]),
         float(linea_b[3]),
+        # Última columna (#214): el lector por índice de las 15 previas no
+        # se entera de que la lista creció.
+        medicion.definicion,
     ]
 
 
