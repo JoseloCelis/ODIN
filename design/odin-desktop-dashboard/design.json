@@ -32,7 +32,7 @@
     },
     {
       "file": "06-interactive-viewer.html",
-      "title": "Interactive Viewer (Inspección)",
+      "title": "Visor Interactivo (Círculo)",
       "tradeoff": "Enfoque en visualización e inspección directa; lienzo principal amplio",
       "width": 1440,
       "height": 900
@@ -41,6 +41,13 @@
       "file": "07-operador-compacto.html",
       "title": "Operador Compacto",
       "tradeoff": "Optimizado para métricas rápidas y lotes; paneles colapsables",
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "file": "08-visor-interactivo-trazo.html",
+      "title": "Visor Interactivo (Trazo Medido)",
+      "tradeoff": "Mismo visor en estado trazo: orillas, línea de centro y cota de ancho; panel con ángulo, distancia al origen, ancho y RMS",
       "width": 1440,
       "height": 900
     }
