@@ -34,6 +34,7 @@ from odin.bootstrap import (
 from odin.controllers.main_controller import OdinController
 from odin.controllers.plan_geometria import OPCIONES_GEOMETRIA
 from odin.views.interactive_viewer import VisualizadorInteractivo
+from odin.views.overlay_medicion import CapaMedicion
 
 # Etiquetas del selector «Tipo de área»: única fuente de las filas con radio;
 # el índice (0/1) es el contrato con `handleImage.recortar_imagen` (S3).
@@ -85,6 +86,11 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         # Timing para WINDOW_INIT
         self._t0_window = time.monotonic()
+
+        # Capa de geometría medida de la pestaña «bordes» (S2): se monta en
+        # `_construir_ui`; `None` hasta entonces, porque las llamadas previas
+        # a `_actualizar_export_sensible` llegan antes de crear las páginas.
+        self.capa_mediciones: CapaMedicion | None = None
 
         # Construir la UI
         self._construir_ui()
@@ -391,7 +397,17 @@ class OdinMainWindow(Adw.ApplicationWindow):
             img_result = Gtk.Picture()
             img_result.set_can_shrink(True)
             img_result.set_content_fit(Gtk.ContentFit.CONTAIN)
-            box_pestaña.append(img_result)
+
+            if id_pestaña == "bordes":
+                # S2: la geometría medida se pinta en su propia capa de
+                # dibujo, como overlay del ráster, nunca dentro de él.
+                marco = Gtk.Overlay()
+                marco.set_child(img_result)
+                self.capa_mediciones = CapaMedicion()
+                marco.add_overlay(self.capa_mediciones)
+                box_pestaña.append(marco)
+            else:
+                box_pestaña.append(img_result)
 
             self.vistas_procesadas[id_pestaña] = img_result
 
@@ -525,11 +541,14 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.action_exportar = action_exportar
 
     def _actualizar_export_sensible(self) -> bool:
-        """Habilita «Exportar mediciones» sólo cuando hay medición (S10, T4).
+        """Sincroniza export y capa de geometría con la medición guardada.
 
-        El controlador la despacha con `GLib.idle_add` porque la medición se
-        guarda en el hilo de fondo (§6.3); también se llama directo al
-        construir la ventana y al cargar otra imagen.
+        Habilita «Exportar mediciones» sólo cuando hay medición (S10, T4) y
+        publica o limpia la capa de la pestaña «bordes» (S3, S4, S6): ambas
+        derivan del mismo estado. El controlador la despacha con
+        `GLib.idle_add` porque la medición se guarda en el hilo de fondo
+        (§6.3); también se llama directo al construir la ventana y al cargar
+        otra imagen.
 
         Returns:
             bool: `False`, para que el callback de `idle_add` se retire.
@@ -539,6 +558,30 @@ class OdinMainWindow(Adw.ApplicationWindow):
             and self.controller.ultima_procedencia is not None
         )
         self.action_exportar.set_enabled(hay_medicion)
+        self.actualizar_capa_mediciones()
+        return False
+
+    def actualizar_capa_mediciones(self) -> bool:
+        """Publica (o limpia) la capa de geometría de la pestaña «bordes».
+
+        Corre en el hilo principal: directo desde la vista o vía
+        `GLib.idle_add` desde `_actualizar_export_sensible`, que el controlador
+        despacha después de guardar u olvidar la medición (S3). Lee el estado
+        ya guardado en el controlador —capturarlo antes dejaría la capa con la
+        medición vieja—, y con recorte baja la medición del marco de la imagen
+        completa al del ráster mostrado (S4, S6).
+
+        Returns:
+            bool: `False`, para que el callback de `idle_add` se retire.
+        """
+        capa = self.capa_mediciones
+        if capa is None:
+            return False
+        recorte = self.controller.recorte_actual
+        desplazamiento = (
+            (0.0, 0.0) if recorte is None else tuple(recorte.desplazamiento)
+        )
+        capa.actualizar(self.controller.ultima_medicion, desplazamiento)
         return False
 
     def on_exportar_mediciones(self, action: Any, _param: Any) -> None:
@@ -607,6 +650,14 @@ class OdinMainWindow(Adw.ApplicationWindow):
             if pixbuf is None or vista is None:
                 continue
             vista.set_paintable(Gdk.Texture.new_for_pixbuf(pixbuf))
+            if id_pestaña == "bordes" and self.capa_mediciones is not None:
+                # S6: la capa se publica con la imagen nueva y se limpia junto
+                # con las vistas; si la medición de la corrida ya se guardó,
+                # este mismo paso la vuelve a publicar.
+                self.capa_mediciones.definir_imagen(
+                    pixbuf.get_width(), pixbuf.get_height()
+                )
+                self.actualizar_capa_mediciones()
 
     def finalizar_proceso_exitoso(self) -> None:
         """Este método corre en el hilo principal de la UI cuando la
