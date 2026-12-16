@@ -33,7 +33,7 @@ La familia **no viene instalada**: los artboards embeben `SourceSansPro-Regular.
 | `--font-size-display` | `28px` | Cifra medida | `type.display` |
 | `--font-size-title` | `32px` | Título de ventana | `type.title` |
 
-Los 7 boards tienen **0 textos con tamaño literal**: cada texto lleva el token de `fontSize` cuyo valor coincide con su tamaño, y el board `01` muestra los 13 tamaños como espécimen.
+Los 8 boards tienen **0 textos con tamaño literal**: cada texto lleva el token de `fontSize` cuyo valor coincide con su tamaño, y el board `01` muestra los 13 tamaños como espécimen.
 
 ## Colors — colores (color)
 
@@ -114,11 +114,13 @@ Alfas calibrados para fondo `#1A1A1A`: con 5 % y 10 % de negro la sombra bajaba 
 
 ## Boards
 
-Siete boards: `01 System Design Tokens` (1440×1200, el system board canónico) y los seis artboards de 1440×900 — `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline (8 Vistas)` · `05 Pipeline Workflow (9 Etapas)` · `06 Interactive Viewer` · `07 Operador Compacto`.
+Ocho boards: `01 System Design Tokens` (1440×1200, el system board canónico) y los siete artboards de 1440×900 — `02 Dashboard Principal` · `03 Recorte Interactivo` · `04 Resultados del Pipeline (8 Vistas)` · `05 Pipeline Workflow (9 Etapas)` · `06 Visor Interactivo (Círculo)` · `07 Operador Compacto` · `08 Visor Interactivo (Trazo Medido)`.
 
 `04` cuenta las **8 vistas** del `Adw.ViewStack`; las **9 etapas** del pipeline son el board `05`. Todo lo que los boards muestran y la app todavía no implementa lleva una etiqueta `PROPUESTA` en `#F5C211` al lado del elemento (export CSV, gráfica Matplotlib, zoom, panel de Hough, semianchuras, modo operador compacto), y el board `07` lleva además una nota de alcance bajo su título.
 
-Penpot es la fuente visual y manda la numeración y el orden. Los seis artboards de 1440×900 tienen espejo estático en `design/odin-desktop-dashboard/`, y el board `01` es el `design/system.html` que el canvas muestra como primer board de todo diseño. Ambos se generan desde la geometría real de Penpot; **no editar esos HTML a mano**: se cambia en Penpot y se regenera.
+`06` y `08` son el mismo visor en dos estados de medición excluyentes — nunca se muestran círculo y trazo a la vez: `06` con el círculo detectado (LSC) y su ROI de recorte, `08` con el trazo medido (dos orillas, línea de centro y cota de ancho) y el panel en ángulo normal, distancia al origen, ancho del trazo y residual RMS.
+
+Penpot es la fuente visual y manda la numeración y el orden. Los siete artboards de 1440×900 tienen espejo estático en `design/odin-desktop-dashboard/`, y el board `01` es el `design/system.html` que el canvas muestra como primer board de todo diseño. Ambos se generan desde la geometría real de Penpot; **no editar esos HTML a mano**: se cambia en Penpot y se regenera.
 
 ## Qué escribe cada cosa
 
@@ -136,4 +138,4 @@ El sync va de **código a este archivo**, nunca al revés, y no toca Penpot. En 
 
 El export PNG es determinista: dos exports seguidos del mismo board dan los mismos bytes. Vincular un token cuyo valor coincide con el literal **no debe mover un byte**; si mueve, la mutación cambió algo más y hay que revertir antes de seguir.
 
-Los espejos se verifican renderizando el HTML en headless a su tamaño nativo y comparándolo contra el PNG exportado: el residuo aceptado es el rasterizado del glifo, no geometría. Medido el 2026-11-30 sobre los siete boards: entre **0,87 % y 2,81 %** de píxeles distintos con la misma cantidad de tinta (diferencia menor a 0,2 puntos porcentuales en todos).
+Los espejos se verifican renderizando el HTML en headless a su tamaño nativo y comparándolo contra el PNG exportado: el residuo aceptado es el rasterizado del glifo, no geometría. Medido el 2026-11-30 sobre los siete boards: entre **0,87 % y 2,81 %** de píxeles distintos con la misma cantidad de tinta (diferencia menor a 0,2 puntos porcentuales en todos). El board `08` todavía no tiene esa medición.
