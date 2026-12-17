@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/JoseloCelis/ODIN/compare/v0.14.0...v0.15.0) (2026-12-17)
+
+
+### Features
+
+* **vistas:** dashboard principal y operador compacto ([#140](https://github.com/JoseloCelis/ODIN/issues/140)) ([#218](https://github.com/JoseloCelis/ODIN/issues/218)) ([99fe440](https://github.com/JoseloCelis/ODIN/commit/99fe4407432230c7ec1e55682178e77a61a7e612))
+
 ## [0.14.0](https://github.com/JoseloCelis/ODIN/compare/v0.13.9...v0.14.0) (2026-12-16)
 
 
