@@ -11,6 +11,7 @@ Requiere un display GDK; sin display el test se omite.
 """
 
 import io
+import os
 
 import gi
 
@@ -110,7 +111,11 @@ def test_fallo_fatal_de_arranque_muestra_dialogo_real(monkeypatch, capsys) -> No
     app = modulo_ventana.ODINAdwaita(
         bootstrap_result=run_bootstrap("odin"),
         logger=StartupLogger(salida),
-        application_id="com.detectorDistancias.Odin",
+        # Id único por corrida: con el id real, si hay una instancia de ODIN
+        # viva, GApplication la reusa como proceso remoto, `activate()` no
+        # corre `on_activate` en este proceso y el test cuelga esperando al
+        # bus. Con un id propio, esta app es siempre la primaria.
+        application_id=f"com.detectorDistancias.Odin.test-{os.getpid()}",
     )
     app.register(None)
     app.activate()
