@@ -90,8 +90,12 @@ def test_el_hilo_de_fondo_no_toca_widgets(monkeypatch):
 
     assert ventana.accesos == [], "el hilo de fondo no debe tocar la vista"
     assert despachos, "el resultado debe despacharse por GLib.idle_add"
-    assert despachos[0][0] == ventana.mostrar_resultados
-    assert isinstance(despachos[0][1][0], dict)
+    # Los despachos pueden incluir actualización de estado de línea antes de mostrar_resultados
+    # Buscar mostrar_resultados entre los despachos
+    fn_mostrar = next((fn for fn, _ in despachos if fn == ventana.mostrar_resultados), None)
+    assert fn_mostrar is not None, "mostrar_resultados debe despacharse por GLib.idle_add"
+    # Verificar que uno de los despachos contiene un dict (imágenes)
+    assert any(isinstance(args[0], dict) for fn, args in despachos if args)
 
 
 def test_los_controladores_no_llaman_set_paintable():

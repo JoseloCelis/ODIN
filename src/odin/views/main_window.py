@@ -101,15 +101,64 @@ class OdinMainWindow(Adw.ApplicationWindow):
         toolbar_view = Adw.ToolbarView.new()
         self.set_content(toolbar_view)
 
-        # --- BARRA SUPERIOR (HeaderBar) ---
+        # --- BARRA SUPERIOR (HeaderBar) S1 ---
         header_bar = Adw.HeaderBar.new()
+        header_bar.add_css_class("dark")
         toolbar_view.add_top_bar(header_bar)
+
+        # Título "ODIN" a la izquierda + badge "Listo · GTK4/Adw" S1
+        box_titulo = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        box_titulo.set_margin_start(16)
+        box_titulo.set_margin_top(8)
+        box_titulo.set_margin_bottom(8)
+
+        lbl_titulo = Gtk.Label(label="ODIN")
+        lbl_titulo_css = b'''
+            label {
+                font-weight: 600;
+                font-size: 16px;
+            }
+        '''
+        lbl_titulo_provider = Gtk.CssProvider()
+        lbl_titulo_provider.load_from_data(lbl_titulo_css)
+        lbl_titulo.get_style_context().add_provider(
+            lbl_titulo_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        box_titulo.append(lbl_titulo)
+
+        # Badge con contenedor para márgenes derecha
+        badge_cont = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        badge_cont.set_margin_end(16)
+        badge_cont.set_margin_top(4)
+        badge_cont.set_margin_bottom(4)
+
+        badge = Gtk.Label(label="Listo · GTK4/Adw")
+        badge.get_style_context().add_class("suggested-action")
+        # Fondo #1e3a2f (success-bg) y texto blanco
+        badge_css = b'''
+            label {
+                background-color: #1e3a2f;
+                color: #ffffff;
+                border-radius: 4px;
+                padding: 0 8px;
+            }
+        '''
+        badge_provider = Gtk.CssProvider()
+        badge_provider.load_from_data(badge_css)
+        badge.get_style_context().add_provider(
+            badge_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        badge_cont.append(badge)
+        box_titulo.append(badge_cont)
+
+        header_bar.pack_start(box_titulo)
 
         # Botones de control (Extremo derecho). El menú apunta a acciones
         # `win.*`: tienen que existir antes de montar el modelo (T4).
         self._registrar_acciones()
         menu = Gio.Menu.new()
         menu.append("Cargar Imagen", "win.cargar_imagen")
+        menu.append("Operador Compacto", "win.operador_compacto")
         menu.append("Exportar mediciones", "win.exportar_mediciones")
         menu.append("Acerca de...", "win.about")
 
@@ -423,6 +472,37 @@ class OdinMainWindow(Adw.ApplicationWindow):
         main_box.append(view_switcher)
 
         main_box.append(self.resultados_stack)
+
+        # --- LÍNEA DE ESTADO S5 (158 px alto, fondo #2e2e2e) ---
+        # Estado: texto de salida activa y métricas
+        self.lbl_estado_salida = Gtk.Label()
+        self.lbl_estado_salida.set_markup("<b>Salida activa:</b> Bordes finales (histéresis no recursiva + ajuste subpíxel)")
+        self.lbl_estado_salida.set_margin_start(16)
+        self.lbl_estado_salida.set_margin_end(16)
+        self.lbl_estado_salida.set_margin_top(8)
+
+        self.lbl_metricas = Gtk.Label()
+        self.lbl_metricas.set_markup("Ancho: 58.37 px · Semianchuras: 0.77 / 0.78 px · Residual: 4.38 px")
+        self.lbl_metricas.set_margin_start(16)
+        self.lbl_metricas.set_margin_end(16)
+        self.lbl_metricas.set_margin_bottom(8)
+
+        box_estado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box_estado_css = b'''
+            box {
+                background-color: #2e2e2e;
+            }
+        '''
+        box_estado_provider = Gtk.CssProvider()
+        box_estado_provider.load_from_data(box_estado_css)
+        box_estado.get_style_context().add_provider(
+            box_estado_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        box_estado.set_size_request(-1, 158)
+        box_estado.append(self.lbl_estado_salida)
+        box_estado.append(self.lbl_metricas)
+
+        main_box.append(box_estado)
 
         pagina_contenido = Adw.NavigationPage.new(
             main_box, "Visualizador"
