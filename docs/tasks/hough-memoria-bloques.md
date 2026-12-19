@@ -43,9 +43,9 @@ colgado en swap sobre el disco de Windows.
 
 | ID | Spec | Qué | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S2 | RED: test de equivalencia (mismas candidatas que la versión sin bloques, con datos sintéticos y reales) + test de pico de memoria (tracemalloc/RSS) | tests | pendiente |
-| T2 | S1 | GREEN: `acumulador_lineas` acumula por bloques de 32.768 puntos | models | pendiente |
-| T3 | S3 | Suite completa y comparación de tiempo sin regresión | tests | pendiente |
+| T1 | S2 | RED: test de equivalencia (mismas candidatas que la versión sin bloques, con datos sintéticos y reales) + test de pico de memoria (tracemalloc/RSS) | tests | `89d4f04` |
+| T2 | S1 | GREEN: `acumulador_lineas` acumula por bloques de 32.768 puntos | models | `89d4f04` |
+| T3 | S3 | Suite completa y comparación de tiempo sin regresión | tests | `89d4f04` |
 
 ## Log
 
@@ -57,3 +57,10 @@ colgado en swap sobre el disco de Windows.
   cerrar #221 al mergear.
 - L3 (medición, 2026-12-17): ver Evidencia medida; issue #221 creada con la
   tabla y los criterios.
+- L4 (cierre, 2026-12-19): T1–T3 hechos en `89d4f04`. RED del pico: 878,4 MiB
+  con N = 100.000; GREEN: 232,8 MiB (límite 300). Equivalencia exacta con la
+  referencia sin bloques (11 tests). Etapa ⑪ con N = 733.393: 19,93 s → 15,23 s,
+  suma de votos idéntica (264.754.873 = 733.393 × 361). Suite: 791 passed,
+  1 xfailed. Nota: la regla «~400 líneas por slice» del aviso de commit se mide
+  contra `origin/main` (espejo Azure desactualizado); el slice real de esta rama
+  son 2 commits.
