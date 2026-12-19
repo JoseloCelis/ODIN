@@ -38,6 +38,7 @@ import numpy as np
 from gi.repository import Gtk
 
 from odin.Ajustes import MedicionCirculo, MedicionTrazo
+from odin.utils.transformacion_visor import transformar_contain
 
 # design/system.md → color.accent #3584E4: orillas, circunferencia y valor.
 COLOR_ACENTE = (0.207843, 0.517647, 0.894118)
@@ -83,25 +84,9 @@ class TramoTrazo(NamedTuple):
 
 
 # --- Funciones puras ---------------------------------------------------------
-
-
-def transformar_contain(
-    punto: Any,
-    tam_imagen: tuple[int, int],
-    tam_widget: tuple[int, int],
-) -> Punto:
-    """Punto de imagen → coordenadas de widget bajo `ContentFit.CONTAIN`.
-
-    Escala uniforme `min(w/img_w, h/img_h)` con centrado (letterbox), la misma
-    que aplica el `Gtk.Picture` de la pestaña «bordes». Las dimensiones deben
-    ser positivas; `dibujar_medicion` las comprueba antes de dibujar.
-    """
-    ancho_img, alto_img = tam_imagen
-    ancho, alto = tam_widget
-    escala = min(ancho / ancho_img, alto / alto_img)
-    despl_x = (ancho - ancho_img * escala) / 2.0
-    despl_y = (alto - alto_img * escala) / 2.0
-    return (punto[0] * escala + despl_x, punto[1] * escala + despl_y)
+# `transformar_contain` (y su inversa `destransformar_contain`) vive en
+# `utils/transformacion_visor`, módulo puro sin GTK; aquí se reexporta para no
+# romper los imports existentes (S4).
 
 
 def tramo_medido(
@@ -215,9 +200,16 @@ def texto_procedencia(definicion: str) -> str:
     return _PROCEDENCIAS.get(str(definicion), str(definicion))
 
 
-def texto_radio(radio: float) -> str:
-    """Valor del radio dibujado: mismo formato que la cota."""
-    return f"{float(radio):.3f} px"
+def texto_circulo(centro: Punto, radio: float) -> str:
+    """Etiqueta del círculo: centro y radio medidos (S2, board 06).
+
+    Mismo formato que el board: «320.418 , 240.105 | r 150.223 px», con los
+    valores medidos sin redondeos previos.
+    """
+    return (
+        f"{float(centro[0]):.3f} , {float(centro[1]):.3f} | "
+        f"r {float(radio):.3f} px"
+    )
 
 
 def dibujar_medicion(
@@ -375,8 +367,9 @@ def _dibujar_circulo(cr: Any, medicion: MedicionCirculo, a_widget) -> None:
     cr.line_to(c_w[0], c_w[1] + 5.0)
     cr.stroke()
 
-    # Valor medido centrado sobre la circunferencia (type.small, accent).
-    texto = texto_radio(radio)
+    # Etiqueta medida (centro y radio) sobre la circunferencia (type.small,
+    # accent).
+    texto = texto_circulo(centro, radio)
     cr.set_font_size(TAMANO_VALOR)
     cr.set_source_rgba(*COLOR_ACENTE)
     metricas = cr.text_extents(texto)
