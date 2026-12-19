@@ -65,6 +65,11 @@ NUM_THETAS = 361
 # Cuantización de rho: 0.5 px por bin.
 PASO_RHO = 0.5
 
+# Puntos por bloque de la votación del acumulador (issue #221): acota el pico
+# de memoria de la etapa ⑪ — con todos los puntos a la vez, dos matrices
+# (N, 361) llegaban a ≈3,95 GiB con 733.393 bordes (OOM / swap en WSL).
+BLOQUE_PUNTOS = 32_768
+
 # Guardas de la spec S1, espejo de los umbrales del original.
 PERCENT_MIN = 0.6
 PERCENT_MAX = 0.9
@@ -223,12 +228,29 @@ def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarra
     x = puntos[:, 0]
     y = puntos[:, 1]
 
-    # Votación vectorizada: cada punto emite un voto por cada theta.
-    rho_real = x[:, None] * cos_t[None, :] + y[:, None] * sin_t[None, :]
-    idx_rho = np.rint(rho_real / PASO_RHO).astype(np.int64) + 2 * diag_len
-    np.clip(idx_rho, 0, num_rho - 1, out=idx_rho)
-    idx_theta = np.broadcast_to(np.arange(NUM_THETAS), idx_rho.shape)
-    np.add.at(acumulador, (idx_rho, idx_theta), 1)
+    # Votación por bloques (issue #221): cada punto emite un voto por cada
+    # theta, pero procesando BLOQUE_PUNTOS puntos por bloque se reutiliza el mismo
+    # acumulador con np.add.at en el mismo orden de votos, así que el
+    # resultado es idéntico y el pico de memoria queda en ≈180 MiB en vez de
+    # ≈3,95 GiB. Los temporales se escriben in place para que el pico por
+    # bloque no supere dos matrices (bloque, 361).
+    indice_theta = np.arange(NUM_THETAS)
+    for inicio in range(0, x.size, BLOQUE_PUNTOS):
+        bloque_x = x[inicio:inicio + BLOQUE_PUNTOS]
+        bloque_y = y[inicio:inicio + BLOQUE_PUNTOS]
+        rho_real = np.empty((bloque_x.size, NUM_THETAS), dtype=float)
+        np.multiply(bloque_x[:, None], cos_t, out=rho_real)
+        rho_real += bloque_y[:, None] * sin_t
+        rho_real /= PASO_RHO
+        np.rint(rho_real, out=rho_real)
+        idx_rho = rho_real.astype(np.int64)
+        idx_rho += 2 * diag_len
+        np.clip(idx_rho, 0, num_rho - 1, out=idx_rho)
+        idx_theta = np.broadcast_to(indice_theta, idx_rho.shape)
+        np.add.at(acumulador, (idx_rho, idx_theta), 1)
+        # Libera el bloque antes del siguiente: evita que los temporales de
+        # dos bloques convivan y eleven el pico.
+        del rho_real, idx_rho
 
     return acumulador, rhos, thetas
 
