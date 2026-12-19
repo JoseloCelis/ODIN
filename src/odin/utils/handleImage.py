@@ -5,6 +5,7 @@ import logging
 from typing import Any
 
 from .recorte import Recorte
+from .transformacion_visor import destransformar_contain
 
 registro = logging.getLogger(__name__)
 
@@ -87,25 +88,24 @@ def recortar_imagen(self: Any) -> Recorte | None:
         if ancho_widget == 0 or alto_widget == 0:
             return _imagen_completa(self)
 
-        # Al usar ContentFit.CONTAIN, la imagen se escala manteniendo el aspecto.
-        # Calculamos el factor de escala que aplicó la vista:
-        escala = min(ancho_widget / ancho_imagen, alto_widget / alto_imagen)
-
-        # Calculamos el tamaño real de la imagen pintada en pantalla
-        ancho_pintado = ancho_imagen * escala
-        alto_pintado = alto_imagen * escala
-
-        # Esquinas donde inicia la imagen dentro del widget (centrado)
-        offset_x = (ancho_widget - ancho_pintado) / 2
-        offset_y = (alto_widget - alto_pintado) / 2
-
-        # 2. Traducimos las coordenadas del mouse a píxeles de la matriz
-        x1 = int((self.image_container.x1 - offset_x) / escala)
-        y1 = int((self.image_container.y1 - offset_y) / escala)
-        x2 = int((self.image_container.x2 - offset_x) / escala)
-        y2 = int((self.image_container.y2 - offset_y) / escala)
-        
-
+        # 2. Traducimos las coordenadas del widget a píxeles de la matriz con
+        # la inversa pura de `transformar_contain` (S4): la fórmula vive una
+        # sola vez, en `utils/transformacion_visor.py`, y esta acota el
+        # resultado a los límites de la imagen.
+        esquina_1 = destransformar_contain(
+            (self.image_container.x1, self.image_container.y1),
+            (ancho_imagen, alto_imagen),
+            (ancho_widget, alto_widget),
+        )
+        esquina_2 = destransformar_contain(
+            (self.image_container.x2, self.image_container.y2),
+            (ancho_imagen, alto_imagen),
+            (ancho_widget, alto_widget),
+        )
+        x1 = int(esquina_1[0])
+        y1 = int(esquina_1[1])
+        x2 = int(esquina_2[0])
+        y2 = int(esquina_2[1])
         # Aseguramos límites para no salirnos de la matriz (Clamping)
         x1 = max(0, min(x1, ancho_imagen))
         y1 = max(0, min(y1, alto_imagen))

@@ -153,6 +153,9 @@ class _FakeVentana:
         """Sustituto de la vista: registra la actualización (T4)."""
         self.sensibilidad_export += 1
 
+    def _reset_selecto_geometria(self) -> None:
+        """Sustituto de la vista: el selector de geometría vuelve a automático."""
+
 
 class _FakeContenedorImagen:
     """Contenedor de imagen a escala 1:1: el arrastre son píxeles de matriz."""
@@ -1295,3 +1298,58 @@ def test_191_el_barrido_no_recibe_cronometro_sin_corrida_del_circulo(
     controlador._tarea_pesada_computacional()
 
     modulos["aproxHough"].estimar_radio_dominante.assert_not_called()
+
+
+def test_s3_al_abrir_imagen_nueva_se_limpia_el_recorte_anterior(monkeypatch):
+    """S3: un recorte viejo no sobrevive a otra imagen (roi-recorte-overlay).
+
+    `recorte_actual` sólo se olvidaba con `_olvidar_medicion`, que la corrida
+    en curso comparte: al abrir otro archivo el marco de la imagen anterior
+    seguía descontándose de la medición de la nueva. Al abrir, el controlador
+    olvida la medición Y el marco; sin arrastre nuevo, la siguiente corrida
+    procesa la imagen completa.
+    """
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    controlador.recorte_actual = Recorte(
+        matriz=np.zeros((4, 4), dtype=np.uint8), origen=(5, 7)
+    )
+    # El visor ya limpió su ROI al recibir la imagen nueva (S3): sólo queda
+    # la imagen cargada por el puente, sin rectángulo arrastrado.
+    ventana.image_container = SimpleNamespace(cargar_imagen=lambda _pixbuf: None)
+    controlador.handle.load_GrayImage = Mock(
+        return_value=(False, "ok", np.zeros((6, 6), dtype=np.uint8))
+    )
+    monkeypatch.setattr(
+        controlador.handle,
+        "recortar_imagen",
+        puente_imagen.recortar_imagen,
+        raising=False,
+    )
+
+    class _Archivo:
+        def get_path(self) -> str:
+            return "/tmp/otra_imagen.bmp"
+
+    class _Dialogo:
+        def open_finish(self, _respuesta):
+            return _Archivo()
+
+    controlador.on_file_opened_callback(_Dialogo(), None)
+
+    assert controlador.recorte_actual is None, (
+        "abrir otra imagen dejó el marco del recorte anterior"
+    )
+
+    # La corrida siguiente, sin arrastre, vuelve a la imagen completa (S3).
+    ventana.modo_recorte = 1  # «Rectángulo», pero el visor quedó sin ROI
+    ventana.image_container = _FakeContenedorImagen(
+        ancho=6, alto=6, x1=0, y1=0, x2=0, y2=0
+    )
+    recorte = controlador.handle.recortar_imagen(ventana)
+
+    assert recorte is not None
+    assert recorte.origen == (0, 0)
+    assert recorte.matriz.shape == (6, 6), (
+        "sin arrastre la corrida no usó la imagen completa"
+    )
