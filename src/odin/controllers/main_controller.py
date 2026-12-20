@@ -262,6 +262,10 @@ class OdinController:
                 # La medición anterior pertenecía a otra imagen: sin medición
                 # para esta, el ítem de export queda insensible (S10).
                 self._olvidar_medicion()
+                # El marco del recorte también describe la imagen anterior:
+                # sin él, la siguiente corrida sin arrastre mide la imagen
+                # completa (S3). El ROI del visor lo limpia `cargar_imagen`.
+                self.recorte_actual = None
                 self.main_window._actualizar_export_sensible()
                 # La geometría no se pega entre imágenes: cada archivo se abre
                 # en «Automático» a menos que el operador elija otra para esta

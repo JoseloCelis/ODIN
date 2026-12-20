@@ -119,6 +119,16 @@ def test_transformar_contain_un_punto_conocido_en_dos_tamanos_distintos() -> Non
     )
 
 
+def test_transformar_contain_se_reexporta_desde_transformacion_visor() -> None:
+    """S4: la transformación se define en `utils/transformacion_visor` (puro,
+    sin GTK) y este módulo la reexporta para no romper los imports existentes."""
+    from odin.utils import transformacion_visor
+
+    assert overlay.transformar_contain is transformacion_visor.transformar_contain
+    # La inversa también vive en el módulo puro, junto a su directa.
+    assert callable(transformacion_visor.destransformar_contain)
+
+
 # --- S1/S7: recorte del tramo medido y extremos de la cota -------------------
 
 
