@@ -305,6 +305,11 @@ class OdinController:
             self.recorte_actual = recorte
             self.current_image = recorte.matriz
 
+            # S1: cada corrida arranca sin el aviso de la anterior. Se hace
+            # acá, en el hilo principal, al inicio real de la corrida.
+            if hasattr(self.main_window, "ocultar_aviso_sin_medicion"):
+                self.main_window.ocultar_aviso_sin_medicion()
+
             hilo_matematico = threading.Thread(
                 target=self._tarea_pesada_computacional
             )
@@ -393,9 +398,19 @@ class OdinController:
             # Criterio 3: sin decisión el pipeline se detiene mostrando ambos
             # candidatos con la confianza y la evidencia numérica.
             if plan.geometria is None:
+                # S3: la bitácora conserva el punto exacto donde se corta la
+                # corrida; el aviso visible es un banner no modal (S1, S2).
+                registro.info(
+                    "Sin decisión automática: pipeline detenido sin medición"
+                )
                 GLib.idle_add(
                     self._mostrar_geometria_indeterminada, plan.detalle
                 )
+                if hasattr(self.main_window, "mostrar_aviso_sin_medicion"):
+                    GLib.idle_add(
+                        self.main_window.mostrar_aviso_sin_medicion,
+                        plan.detalle,
+                    )
                 GLib.idle_add(self.main_window.btn_procesar.set_sensitive, True)
                 return
 
@@ -478,6 +493,9 @@ class OdinController:
 
     def _reportar_fallo(self, plan: PlanGeometria, motivo: str) -> None:
         """Detiene el pipeline mostrando el motivo y la evidencia (criterio 3)."""
+        # S3: el motivo del fallo queda en la bitácora aunque el diálogo se
+        # cierre; se registra antes del despacho al hilo principal.
+        registro.warning("Falla de rama: %s", motivo)
         GLib.idle_add(
             self.main_window.mostrar_alerta,
             "No se pudo procesar la imagen",
@@ -879,6 +897,20 @@ class OdinController:
             origen=plan.origen,
             confianza=plan.confianza,
         )
+        # S3: la bitácora registra qué se guardó, con el tipo de medición y
+        # sus valores clave (radio del círculo o ancho del trazo).
+        if isinstance(medicion, MedicionCirculo):
+            detalle_medicion = (
+                f"círculo; radio {medicion.radio_ajustado:.2f} px; "
+                f"cobertura {medicion.cobertura:.1%}"
+            )
+        else:
+            detalle_medicion = f"trazo; ancho {medicion.ancho:.2f} px"
+        registro.info("Medición guardada: %s", detalle_medicion)
+        # S1: con medición guardada el aviso de corrida sin medir ya no
+        # corresponde; se oculta por el hilo principal (§6.3).
+        if hasattr(self.main_window, "ocultar_aviso_sin_medicion"):
+            GLib.idle_add(self.main_window.ocultar_aviso_sin_medicion)
         GLib.idle_add(self.main_window._actualizar_export_sensible)
         GLib.idle_add(self.actualizar_estado_linea)
 
