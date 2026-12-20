@@ -45,10 +45,10 @@ verificador `mxu0zmmc`.
 
 | ID | Spec | Qué | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S1, S2 | RED: tests del banner (visible tras geometría indeterminada, oculto al iniciar corrida y tras medir) y del logging de fallo | tests | pendiente |
-| T2 | S1, S2 | GREEN: `Adw.Banner` en la ventana principal + métodos de la vista + conexión desde el controlador por `GLib.idle_add` | views, controllers | pendiente |
-| T3 | S3 | Logging: `warning` en `_reportar_fallo`, `info` al guardar la medición y en el retorno sin decisión | controllers | pendiente |
-| T4 | S4 | Suite completa sin regresiones | tests | pendiente |
+| T1 | S1, S2 | RED: tests del banner (visible tras geometría indeterminada, oculto al iniciar corrida y tras medir) y del logging de fallo | tests | `fbd4133` |
+| T2 | S1, S2 | GREEN: `Adw.Banner` en la ventana principal + métodos de la vista + conexión desde el controlador por `GLib.idle_add` | views, controllers | `fbd4133` |
+| T3 | S3 | Logging: `warning` en `_reportar_fallo`, `info` al guardar la medición y en el retorno sin decisión | controllers | `fbd4133` |
+| T4 | S4 | Suite completa sin regresiones | tests | `fbd4133` |
 
 ## Log
 
@@ -63,3 +63,13 @@ verificador `mxu0zmmc`.
   radios 446/502/524/854 px fallan `validar_anillo` con cobertura 2,8–8,3 %
   (mínimo 75 %), que es lo que producía el diálogo «No se pudo procesar la
   imagen».
+- L5 (cierre, 2026-12-19): T1–T4 en `fbd4133`. Banner `Adw.Banner` montado como
+  primer hijo de `cuerpo` (encima del `Adw.NavigationSplitView`), oculto al
+  iniciar la corrida y tras medir; botón «Ir a Geometría» hace foco en
+  `row_geometria` (con `set_show_content(False)` si el split está colapsado).
+  Logging: `warning` en `_reportar_fallo`, `info` de medición guardada (círculo
+  o trazo) y del retorno sin decisión. El test de controlador se llama
+  `tests/unit/test_aviso_sin_medicion_controlador.py` (renombrado por colisión
+  de basename en la colección de pytest). Suite: **801 passed, 1 xfailed**.
+  Hallazgo aparte: `test_pares_orillas_prop.py::test_una_rotacion_rigida_deja_el_reparto_intacto`
+  falla con un contraejemplo de Hypothesis en `main` (preexistente, no de #223).
