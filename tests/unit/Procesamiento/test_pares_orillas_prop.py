@@ -118,6 +118,7 @@ def test_el_reparto_no_depende_del_orden_del_par(puntos, rhos):
 )
 def test_una_rotacion_rigida_deja_el_reparto_intacto(puntos, angulo, separacion):
     """S1: girar puntos y candidatas por igual no cambia la pertenencia."""
+    assume(separacion >= 5.0)  # candidatas distinguibles; sin esto hay empate exacto
     rhos = np.array([0.0, separacion])
     thetas = np.zeros(2)
     base_a, base_b = asignar_puntos_a_orillas(puntos, rhos, thetas, (0, 1))
