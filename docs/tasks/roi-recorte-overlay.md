@@ -66,11 +66,11 @@ círculo con el centro, como muestra el board.
 
 | ID | Spec | Qué | Ruta | Commit |
 | --- | --- | --- | --- | --- |
-| T1 | S4 | RED: tests de la inversa widget→imagen (pura) y de `recortar_imagen` usándola | tests | pendiente |
-| T2 | S4 | GREEN: extraer la inversa y hacer que `recortar_imagen` la use | utils | pendiente |
-| T3 | S1, S3 | RED+GREEN: ROI persistente y editable (dibujo ámbar 2 px, handles de esquina, arrastre para mover, clamp a la imagen, mínimo 5 px, limpieza al abrir imagen) | views, controllers | pendiente |
-| T4 | S2 | Etiqueta `centro_x , centro_y \| r N.NNN px` en la capa de medición | views | pendiente |
-| T5 | S5 | Suite completa sin regresiones | tests | pendiente |
+| T1 | S4 | RED: tests de la inversa widget→imagen (pura) y de `recortar_imagen` usándola | tests | `001c683` |
+| T2 | S4 | GREEN: extraer la inversa y hacer que `recortar_imagen` la use | utils | `001c683` |
+| T3 | S1, S3 | RED+GREEN: ROI persistente y editable (dibujo ámbar 2 px, handles de esquina, arrastre para mover, clamp a la imagen, mínimo 5 px, limpieza al abrir imagen) | views, controllers | `1a5636f` |
+| T4 | S2 | Etiqueta `centro_x , centro_y \| r N.NNN px` en la capa de medición | views | `001c683` |
+| T5 | S5 | Suite completa sin regresiones | tests | `001c683` |
 
 ## Log
 
@@ -82,3 +82,13 @@ círculo con el centro, como muestra el board.
   círculo de radio 180 px.
 - L4 (exploración, 2026-12-19): ver Evidencia; el arrastre actual sólo registra
   por logger y el rectángulo no persiste.
+- L5 (cierre, 2026-12-19): T1–T4 implementados. `src/odin/utils/transformacion_visor.py`
+  (módulo puro nuevo) concentra `transformar_contain` (movida, re-exportada por
+  `overlay_medicion`) y su inversa `destransformar_contain` (letterbox, acotada a
+  la imagen, snap de enteros); `handleImage.recortar_imagen` la usa con el mismo
+  clamp, mínimo 5 px y fallbacks. El ROI del visor vive en coordenadas de imagen
+  (`_roi_imagen`), se expone como `x1..y2` de widget, se dibuja ámbar 2 px con 4
+  asas de 8 px, se crea/mueve/redimensiona según el punto de apoyo y queda
+  visible al soltar; `cargar_imagen` lo limpia y `on_file_opened_callback` pone
+  `recorte_actual = None` (S3). Etiqueta del círculo: `texto_circulo` con el
+  formato del board. Suite: **783 → 801 passed, 1 xfailed** (+18 tests).
