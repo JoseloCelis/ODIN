@@ -215,9 +215,16 @@ def texto_procedencia(definicion: str) -> str:
     return _PROCEDENCIAS.get(str(definicion), str(definicion))
 
 
-def texto_radio(radio: float) -> str:
-    """Valor del radio dibujado: mismo formato que la cota."""
-    return f"{float(radio):.3f} px"
+def texto_circulo(centro: Punto, radio: float) -> str:
+    """Etiqueta del círculo: centro y radio medidos (S2, board 06).
+
+    Mismo formato que el board: «320.418 , 240.105 | r 150.223 px», con los
+    valores medidos sin redondeos previos.
+    """
+    return (
+        f"{float(centro[0]):.3f} , {float(centro[1]):.3f} | "
+        f"r {float(radio):.3f} px"
+    )
 
 
 def dibujar_medicion(
@@ -375,8 +382,9 @@ def _dibujar_circulo(cr: Any, medicion: MedicionCirculo, a_widget) -> None:
     cr.line_to(c_w[0], c_w[1] + 5.0)
     cr.stroke()
 
-    # Valor medido centrado sobre la circunferencia (type.small, accent).
-    texto = texto_radio(radio)
+    # Etiqueta medida (centro y radio) sobre la circunferencia (type.small,
+    # accent).
+    texto = texto_circulo(centro, radio)
     cr.set_font_size(TAMANO_VALOR)
     cr.set_source_rgba(*COLOR_ACENTE)
     metricas = cr.text_extents(texto)
