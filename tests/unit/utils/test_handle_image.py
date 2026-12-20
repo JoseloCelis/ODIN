@@ -7,6 +7,8 @@ Cubre:
   R4. `on_drag_end` deriva la coordenada Y del eje Y, no del eje X.
   R5. `matriz_a_pixbuf` vive en `views/pixbuf.py` y su contrato no cambia (T2).
   R6. `handleImage` ya no importa GTK ni expone la conversión (S1).
+  R7. La fórmula widget→imagen es la inversa pura de `transformar_contain`,
+      definida una sola vez en `utils/transformacion_visor` (S4).
 """
 
 import ast
@@ -18,7 +20,7 @@ import cv2 as cv
 import numpy as np
 import pytest
 
-from src.odin.utils import handleImage
+from src.odin.utils import handleImage, transformacion_visor
 from src.odin.views import pixbuf as modulo_pixbuf
 from src.odin.views.interactive_viewer import VisualizadorInteractivo
 
@@ -331,3 +333,87 @@ def test_on_drag_end_deriva_y_del_eje_y() -> None:
 
     assert (visualizador.x1, visualizador.y1) == (30.0, 100.0)
     assert (visualizador.x2, visualizador.y2) == (40.0, 120.0)
+
+
+# --- R7/S4: la conversión widget→imagen vive en un solo lugar ---------------
+
+
+def test_destransformar_contain_invierte_transformar_contain() -> None:
+    """S4: round-trip imagen→widget→imagen exacto en varios tamaños."""
+    for tam_imagen, tam_widget in (
+        ((200, 100), (400, 200)),  # escala 2, sin banda
+        ((200, 100), (400, 400)),  # banda vertical
+        ((200, 100), (600, 100)),  # banda lateral
+        ((333, 171), (517, 331)),  # escala no exacta
+    ):
+        for punto in ((0.0, 0.0), (200.0, 100.0), (17.0, 42.0)):
+            widget = transformacion_visor.transformar_contain(
+                punto, tam_imagen, tam_widget
+            )
+            assert transformacion_visor.destransformar_contain(
+                widget, tam_imagen, tam_widget
+            ) == pytest.approx(punto, abs=1e-6), (
+                f"el round-trip falló para {punto} en {tam_imagen}/{tam_widget}"
+            )
+
+
+def test_destransformar_contain_respeta_el_letterbox() -> None:
+    """S4: la banda del letterbox se descuenta antes de escalar."""
+    # Imagen 100×50 en widget 100×100: escala 1 y 25 px de banda arriba.
+    assert transformacion_visor.destransformar_contain(
+        (10.0, 35.0), (100, 50), (100, 100)
+    ) == pytest.approx((10.0, 10.0))
+    assert transformacion_visor.destransformar_contain(
+        (100.0, 75.0), (100, 50), (100, 100)
+    ) == pytest.approx((100.0, 50.0))
+    # Imagen 100×100 en widget 300×100: escala 1 y 100 px de banda lateral.
+    assert transformacion_visor.destransformar_contain(
+        (150.0, 50.0), (100, 100), (300, 100)
+    ) == pytest.approx((50.0, 50.0))
+
+
+def test_destransformar_contain_acota_fuera_de_la_imagen() -> None:
+    """S4: un puntero fuera de la imagen no produce píxeles fuera de ella."""
+    # Imagen 100×50 en widget 300×100: escala 2, banda lateral de 50 px.
+    assert transformacion_visor.destransformar_contain(
+        (-50.0, -50.0), (100, 50), (300, 100)
+    ) == pytest.approx((0.0, 0.0))
+    assert transformacion_visor.destransformar_contain(
+        (999.0, 999.0), (100, 50), (300, 100)
+    ) == pytest.approx((100.0, 50.0))
+    # Dentro de la banda lateral: se acota al borde de la imagen pintada.
+    assert transformacion_visor.destransformar_contain(
+        (50.0, 50.0), (100, 50), (300, 100)
+    ) == pytest.approx((0.0, 25.0))
+
+
+def test_recortar_imagen_usa_la_inversa_de_transformacion_visor(
+    monkeypatch, imagen_gris
+) -> None:
+    """S4: la fórmula widget→imagen sale de `utils/transformacion_visor`.
+
+    `recortar_imagen` no debe mantener una copia de la inversa: la traducción
+    es una sola función pura con tests propios, y este puente sólo la usa.
+    """
+    llamadas: list[tuple[tuple[float, float], tuple[int, int], tuple[int, int]]] = []
+    original = handleImage.destransformar_contain
+
+    def espia(
+        punto: tuple[float, float],
+        tam_imagen: tuple[int, int],
+        tam_widget: tuple[int, int],
+    ) -> tuple[float, float]:
+        llamadas.append((punto, tam_imagen, tam_widget))
+        return original(punto, tam_imagen, tam_widget)
+
+    monkeypatch.setattr(handleImage, "destransformar_contain", espia)
+    contenedor = _Contenedor(400, 200, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
+
+    recorte = handleImage.recortar_imagen(_ventana(imagen_gris, 1, contenedor))
+
+    assert recorte is not None
+    assert recorte.origen == (10, 20), "el recorte cambió de comportamiento"
+    assert llamadas == [
+        ((10.0, 20.0), (400, 200), (400, 200)),
+        ((110.0, 120.0), (400, 200), (400, 200)),
+    ], "recortar_imagen no delegó la traducción en la función pura"
