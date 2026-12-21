@@ -73,3 +73,11 @@ verificador `mxu0zmmc`.
   de basename en la colección de pytest). Suite: **801 passed, 1 xfailed**.
   Hallazgo aparte: `test_pares_orillas_prop.py::test_una_rotacion_rigida_deja_el_reparto_intacto`
   falla con un contraejemplo de Hypothesis en `main` (preexistente, no de #223).
+
+- L7 (usuario, 2026-12-20, verbatim del canvas del board 02): «En este espacio debería
+  aparecer todo mensaje para el usuario. por tanto el mensaje que se incluyo con el adw
+  banner, debería ir aquí. Y posiblemente no debería usarse el banner solo texto.» y
+  «no veo esto como caja». Decisión: **sólo texto, sin botón** — el aviso se muestra en
+  la caja de estado de 158 px en color de aviso; el `Adw.Banner` se elimina. Issue nuevo
+  colgado de la épica #140; T1–T4 de esta spec quedan superseded en su superficie
+  (banner → caja de estado) pero intactos en su intención (S1) y logging (S3).

@@ -40,6 +40,17 @@ círculo con el centro, como muestra el board.
   `tests/integration/test_visor_real_instalado.py` pasan sin cambiar sus
   expectativas, y la suite mantiene su línea base más los tests nuevos.
 
+- **S6** — «Tanto el recuadro ambar del ROI, como las coordenadas del ratón, solo deben
+  aparecer cuando la opcion de recorte esta seleccionada. Cuando imagen completa esta
+  seleccionada eso no tiene caso, o si esta permitido crear el ROI deberia cambiar en
+  automatico el selector radio a "Recorte"» (usuario, verbatim). Decisión en L7.
+- **S7** — «seria bueno poder ver las coordenadas en pixeles donde paso el raton sobre la
+  imagen para poder estimar el diametro» (usuario, verbatim). Decisión en L7.
+- **S8** — «deberian estar por default abajo como si hubiera cargada imagen para ocupar
+  todo el espacio de la app» (usuario, verbatim): sin imagen cargada, el contenido central
+  llena la ventana y «Salida activa» queda anclada al fondo (#230).
+- **S9** — «quiero cambiar el tamaño de 1600x900 a 1600x1200» (usuario, verbatim).
+
 ## Evidencia (exploración del 2026-12-19)
 
 - El recorte se define hoy con: radios «Selección / Recorte»
@@ -71,6 +82,10 @@ círculo con el centro, como muestra el board.
 | T3 | S1, S3 | RED+GREEN: ROI persistente y editable (dibujo ámbar 2 px, handles de esquina, arrastre para mover, clamp a la imagen, mínimo 5 px, limpieza al abrir imagen) | views, controllers | `1a5636f` |
 | T4 | S2 | Etiqueta `centro_x , centro_y \| r N.NNN px` en la capa de medición | views | `001c683` |
 | T5 | S5 | Suite completa sin regresiones | tests | `001c683` |
+| T6 | S6 | ROI según modo: oculto en «Imagen Completa», auto-switch del radio al crear | views | `bf9cb74` |
+| T7 | S7 | Coordenadas del ratón sobre el visor (etiqueta + `EventControllerMotion`) | views | `bf9cb74` |
+| T8 | S8 | El layout llena la ventana sin imagen cargada (`split_view.set_vexpand`) | views | `bf9cb74` |
+| T9 | S9 | Tamaño por defecto 1600×1200 | views | `bf9cb74` |
 
 ## Log
 
@@ -92,3 +107,30 @@ círculo con el centro, como muestra el board.
   visible al soltar; `cargar_imagen` lo limpia y `on_file_opened_callback` pone
   `recorte_actual = None` (S3). Etiqueta del círculo: `texto_circulo` con el
   formato del board. Suite: **783 → 801 passed, 1 xfailed** (+18 tests).
+
+- L6 (usuario, 2026-12-20, verbatim): «Tanto el recuadro ambar del ROI, como las
+  coordenadas del ratón, solo deben aparecer cuando la opcion de recorte esta
+  seleccionada. Cuando imagen completa esta seleccionada eso no tiene caso, o si esta
+  permitido crear el ROI deberia cambiar en automatico el selector radio a "Recorte".»
+- L7 (decisión, 2026-12-20): ROI con **auto-switch** — dibujar un ROI nuevo cambia el
+  radio a «Rectángulo»; en «Imagen Completa» el ROI no se pinta ni se edita y se oculta
+  sin perder la región. **Coordenadas en ambos modos**: se pidieron para estimar el
+  diámetro, que aplica siempre. Issue #230, colgado de la épica #140.
+- L8 (2026-12-20): diagnóstico con allocations reales: el `Adw.NavigationSplitView`
+  recibía su altura natural (366 de 853) al envolverlo en `cuerpo` para el banner; sin
+  imagen cargada todo el contenido colapsaba arriba (preexistente, antes lo enmascaraba
+  el visor superior). Fix: `split_view.set_vexpand(True)`. Medido: `main_box` 1153/1200,
+  «Salida activa» anclada abajo.
+- L9 (usuario, 2026-12-20, verbatim): «seria bueno poder ver las coordenadas en pixeles
+  donde paso el raton sobre la imagen para poder estimar el diametro» y «quiero cambiar
+  el tamaño de 1600x900 a 1600x1200». Ventana por defecto actualizada.
+- L10 (cierre, 2026-12-20): T6–T9 en `bf9cb74`. Visor: `_recorte_activo` +
+  `set_recorte_activo()` (el ROI no se pinta ni se edita en «Imagen Completa», la
+  región se conserva), `al_crear_roi` (auto-switch del radio a «Rectángulo» al crear
+  por arrastre; no al mover/redimensionar), `etiqueta_coordenadas` (overlay, ámbar
+  grisáceo sobre fondo oscuro, `EventControllerMotion` → píxeles de imagen acotados,
+  oculta al salir y sin imagen). Ventana: `_modo_recorte_cambiado` conecta los radios
+  y fija el estado inicial; `split_view.set_vexpand(True)` (sin imagen el contenido
+  llena la ventana, «Salida activa» anclada abajo); tamaño por defecto 1600×1200.
+  Suite: **839 passed, 1 xfailed**. El worker de implementación murió por cuota del
+  proveedor gratuito al final, con el trabajo completo; el padre verificó la suite.
