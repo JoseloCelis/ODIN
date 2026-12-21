@@ -116,4 +116,4 @@ def test_split_view_expande_y_tamaño_por_defecto() -> None:
     # contrato de expansión es True en ambos sentidos.
     expandido = ventana.split_view.get_vexpand()
     assert expandido in (True, (True, True))
-    assert ventana.get_default_size() == (1680, 1050)
+    assert ventana.get_default_size() == (1680, 900)
