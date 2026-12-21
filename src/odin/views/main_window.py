@@ -85,7 +85,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         # Configuración de la ventana principal
         self.set_title("ODIN")
-        self.set_default_size(1680, 1050)
+        self.set_default_size(1680, 900)
         self.set_size_request(width=1024, height=600)
 
         # Timing para WINDOW_INIT

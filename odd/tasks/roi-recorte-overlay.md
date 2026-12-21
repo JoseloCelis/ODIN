@@ -134,3 +134,6 @@ círculo con el centro, como muestra el board.
   llena la ventana, «Salida activa» anclada abajo); tamaño por defecto 1600×1200.
   Suite: **839 passed, 1 xfailed**. El worker de implementación murió por cuota del
   proveedor gratuito al final, con el trabajo completo; el padre verificó la suite.
+- L11 (usuario, 2026-12-21): el tamaño fue afinándose con la pantalla real del
+  usuario: 1600×900 → 1600×1200 → 1680×1050 → **1680×900** (valor final; la ventana
+  debe caber completa en el monitor).
