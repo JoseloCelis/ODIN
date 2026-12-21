@@ -417,3 +417,19 @@ def test_recortar_imagen_usa_la_inversa_de_transformacion_visor(
         ((10.0, 20.0), (400, 200), (400, 200)),
         ((110.0, 120.0), (400, 200), (400, 200)),
     ], "recortar_imagen no delegó la traducción en la función pura"
+
+
+# --- Recorte con la pestaña oculta: el visor recuerda su tamaño ------------
+
+
+def test_recorte_usa_el_tamaño_recordado_del_visor(imagen_gris) -> None:
+    """Con el visor dentro de una pestaña oculta, `get_width` es 0; el tamaño
+    lo da `dimensiones_widget()` del visor (el último conocido), no el vivo."""
+    contenedor = _Contenedor(0, 0, x1=10.0, y1=20.0, x2=110.0, y2=120.0)
+    contenedor.dimensiones_widget = lambda: (400, 200)
+
+    recorte = handleImage.recortar_imagen(_ventana(imagen_gris, 1, contenedor))
+
+    assert recorte is not None, "el recorte no debe caer en imagen completa"
+    assert recorte.matriz.shape == (100, 100)
+    assert recorte.origen == (10, 20)

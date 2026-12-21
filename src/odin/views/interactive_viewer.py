@@ -22,7 +22,7 @@ gi.require_version('Gdk', '4.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, cairo
 
 import logging
-from typing import Any
+from typing import Any, Callable
 
 from odin.utils.transformacion_visor import (
     destransformar_contain,
@@ -78,6 +78,13 @@ class VisualizadorInteractivo(Gtk.Overlay):
         self._base_arrastre: Rectangulo | None = None
         self._esquina_asa: int | None = None
 
+        # S6: modo de recorte. El ROI se pinta y se edita sólo cuando
+        # el selector elige «Rectángulo»; la región guardada se conserva.
+        self._recorte_activo: bool = True
+        # Callback que la ventana asigna para el auto-switch (S6): crear
+        # un ROI nuevo por arrastre hace activo el radio «Rectángulo».
+        self.al_crear_roi: Callable[[], None] | None = None
+
         # El widget de la imagen de fondo
         self.picture = Gtk.Picture.new()
         self.picture.set_content_fit(Gtk.ContentFit.CONTAIN)
@@ -95,6 +102,60 @@ class VisualizadorInteractivo(Gtk.Overlay):
         self.controlador_arrastre.connect("drag-update", self.on_drag_update)
         self.controlador_arrastre.connect("drag-end", self.on_drag_end)
         self.capa_dibujo.add_controller(self.controlador_arrastre)
+
+        # Etiqueta de coordenadas del ratón (S7): overlay del Gtk.Overlay,
+        # oculta por defecto.
+        self.etiqueta_coordenadas = Gtk.Label()
+        self.etiqueta_coordenadas.set_halign(Gtk.Align.END)
+        self.etiqueta_coordenadas.set_valign(Gtk.Align.START)
+        self.etiqueta_coordenadas.set_margin_start(8)
+        self.etiqueta_coordenadas.set_margin_end(8)
+        self.etiqueta_coordenadas.set_margin_top(8)
+        self.etiqueta_coordenadas.set_margin_bottom(8)
+        self.etiqueta_coordenadas.set_visible(False)
+        proveedor_css = Gtk.CssProvider()
+        proveedor_css.load_from_data(b'''
+            label {
+                color: #9A9A9A;
+                background-color: rgba(26,26,26,0.75);
+                border-radius: 4px;
+                padding: 2px 6px;
+            }
+        ''')
+        self.etiqueta_coordenadas.get_style_context().add_provider(
+            proveedor_css, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.add_overlay(self.etiqueta_coordenadas)
+
+        # Coordenadas del ratón (S7): el controlador de motion corre sobre
+        # el propio overlay (el visualizador).
+        self.controlador_movimiento = Gtk.EventControllerMotion()
+        self.controlador_movimiento.connect("motion", self._al_mover_raton)
+        self.controlador_movimiento.connect("leave", self._al_salir_raton)
+        self.add_controller(self.controlador_movimiento)
+
+    # --- Coordenadas del ratón (S7) -------------------------------------------
+
+    def _al_mover_raton(
+        self, controlador: Gtk.EventControllerMotion | None, x: float, y: float
+    ) -> None:
+        """Mueve la etiqueta con las coordenadas de píxel de imagen.
+
+        Las señales de motion ya corren en el hilo principal. Sin escala
+        (sin imagen cargada) la etiqueta se oculta.
+        """
+        if not self._hay_escala():
+            self.etiqueta_coordenadas.set_visible(False)
+            return
+        px, py = self._a_imagen((x, y))
+        self.etiqueta_coordenadas.set_text(f"X {px:.0f}  Y {py:.0f}")
+        self.etiqueta_coordenadas.set_visible(True)
+
+    def _al_salir_raton(
+        self, controlador: Gtk.EventControllerMotion | None
+    ) -> None:
+        """Oculta la etiqueta al salir del overlay (S7)."""
+        self.etiqueta_coordenadas.set_visible(False)
 
     # --- Rectángulo en coordenadas de widget (contrato de `recortar_imagen`) ---
 
@@ -198,6 +259,15 @@ class VisualizadorInteractivo(Gtk.Overlay):
         if ancho > 0 and alto > 0:
             return (ancho, alto)
         return self._tam_widget
+
+    def dimensiones_widget(self) -> tuple[int, int]:
+        """Tamaño del widget para consumidores externos (`handleImage`).
+
+        Con el visor dentro de una pestaña oculta del ViewStack la asignación
+        en vivo es 0; este método expone el último tamaño conocido, el mismo
+        con el que el visor tradujo el ROI a coordenadas de widget.
+        """
+        return self._dimensiones_widget()
 
     def _hay_escala(self) -> bool:
         """¿Hay imagen cargada y widget con tamaño para traducir coordenadas?"""
@@ -452,6 +522,10 @@ class VisualizadorInteractivo(Gtk.Overlay):
             # Recorte diminuto: se conserva el anterior (regla de los 5 px).
             return
         self._roi_imagen = rect
+        if modo == CREAR and self.al_crear_roi is not None:
+            # S6 auto-switch: un ROI nuevo por arrastre (modo crear) hace
+            # activar el radio «Rectángulo» desde la ventana.
+            self.al_crear_roi()
 
     @staticmethod
     def _normalizar(rect: Rectangulo) -> Rectangulo:
@@ -481,6 +555,22 @@ class VisualizadorInteractivo(Gtk.Overlay):
             and rect[3] - rect[1] >= MINIMO_RECORTE
         )
 
+    # --- Modo de recorte (S6) --------------------------------------------------
+
+    def set_recorte_activo(self, activo: bool) -> None:
+        """Activa o desactiva el ROI de recorte (S6).
+
+        Al desactivar, la región guardada (`_roi_imagen`) se conserva: el
+        ROI no se pinta ni se edita, pero no se borra.
+        """
+        self._recorte_activo = activo
+        self.capa_dibujo.queue_draw()
+
+    @property
+    def recorte_activo(self) -> bool:
+        """Estado público del modo de recorte (S6)."""
+        return self._recorte_activo
+
     # --- Dibujo -----------------------------------------------------------------
 
     def _rectangulo_visible(self) -> tuple[Rectangulo, bool] | None:
@@ -490,6 +580,9 @@ class VisualizadorInteractivo(Gtk.Overlay):
         guardado, que por eso permanece visible al soltar (S1). Sin escala
         (camino viejo) se pinta el arrastre en curso en coordenadas de widget.
         """
+        if not self._recorte_activo:
+            # S6: sin el modo «Rectángulo» el ROI no se pinta ni sus asas.
+            return None
         modo = getattr(self, "_modo_arrastre", None)
         candidato = getattr(self, "_roi_arrastre", None)
         if candidato is not None and self._hay_escala():
