@@ -22,6 +22,7 @@ gi.require_version('Gdk', '4.0')
 from gi.repository import Gtk, Gdk, GdkPixbuf, cairo
 
 import logging
+import time
 from typing import Any, Callable
 
 from odin.utils.transformacion_visor import (
@@ -129,6 +130,7 @@ class VisualizadorInteractivo(Gtk.Overlay):
 
         # Coordenadas del ratón (S7): el controlador de motion corre sobre
         # el propio overlay (el visualizador).
+        self._ultimo_log_coordenadas = 0.0
         self.controlador_movimiento = Gtk.EventControllerMotion()
         self.controlador_movimiento.connect("motion", self._al_mover_raton)
         self.controlador_movimiento.connect("leave", self._al_salir_raton)
@@ -148,6 +150,15 @@ class VisualizadorInteractivo(Gtk.Overlay):
             self.etiqueta_coordenadas.set_visible(False)
             return
         px, py = self._a_imagen((x, y))
+        # Diagnóstico (throttle 0,5 s): probar que el motion llega al controlador
+        # y con qué escala se traduce; a nivel debug no ensucia el log normal.
+        ahora = time.monotonic()
+        if ahora - self._ultimo_log_coordenadas > 0.5:
+            self._ultimo_log_coordenadas = ahora
+            registro.debug(
+                "Coordenadas: imagen (%.0f, %.0f) — widget (%.0f, %.0f)",
+                px, py, x, y,
+            )
         self.etiqueta_coordenadas.set_text(f"X {px:.0f}  Y {py:.0f}")
         self.etiqueta_coordenadas.set_visible(True)
 
