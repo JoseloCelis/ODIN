@@ -85,7 +85,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         # Configuración de la ventana principal
         self.set_title("ODIN")
-        self.set_default_size(1600, 900)
+        self.set_default_size(1600, 1200)
         self.set_size_request(width=1024, height=600)
 
         # Timing para WINDOW_INIT
@@ -204,6 +204,10 @@ class OdinMainWindow(Adw.ApplicationWindow):
         split_view = Adw.NavigationSplitView.new()
         split_view.set_min_sidebar_width(340)
         split_view.set_max_sidebar_width(380)
+        # El split vive dentro de un Gtk.Box (cuerpo, para el banner): sin
+        # expandir, el Box le asigna su altura natural y, sin imagen cargada,
+        # todo el contenido queda colapsado arriba con espacio vacío abajo.
+        split_view.set_vexpand(True)
         self.split_view = split_view
 
         cuerpo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -256,6 +260,11 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.chk_recorte_completa = Gtk.CheckButton.new()
         self.chk_recorte_rectangulo = Gtk.CheckButton.new()
         self.chk_recorte_rectangulo.set_group(self.chk_recorte_completa)
+        # T6/S6: los radios del modo de recorte sincronizan el visor; sólo
+        # el botón que queda activo fija el modo (patrón de
+        # `_geometria_elegida`).
+        self.chk_recorte_completa.connect("toggled", self._modo_recorte_cambiado)
+        self.chk_recorte_rectangulo.connect("toggled", self._modo_recorte_cambiado)
 
         self.fila_recorte_completa = Adw.ActionRow.new()
         self.fila_recorte_completa.set_title(OPCIONES_RECORTE[0])
@@ -407,11 +416,6 @@ class OdinMainWindow(Adw.ApplicationWindow):
         # --- PANEL CENTRAL DE VISUALIZACIÓN ---
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
 
-        scroll_visualizador = Gtk.ScrolledWindow()
-        scroll_visualizador.set_hexpand(True)
-        scroll_visualizador.set_vexpand(True)
-        main_box.append(scroll_visualizador)
-
         try:
             self.image_container = VisualizadorInteractivo()
         except (NameError, ImportError):
@@ -434,16 +438,23 @@ class OdinMainWindow(Adw.ApplicationWindow):
                 "VisualizadorInteractivo falló; se usa Gtk.Picture de respaldo"
             )
 
-        scroll_visualizador.set_child(self.image_container)
-
-        separador_inferior = Gtk.Separator(
-            orientation=Gtk.Orientation.HORIZONTAL
-        )
-        main_box.append(separador_inferior)
+        # T6/S6: auto-switch — crear un ROI nuevo por arrastre activa el
+        # radio «Rectángulo».
+        if hasattr(self.image_container, "al_crear_roi"):
+            self.image_container.al_crear_roi = (
+                lambda: self.chk_recorte_rectangulo.set_active(True)
+            )
+        # Estado inicial acorde al radio por defecto («Imagen Completa»).
+        if hasattr(self.image_container, "set_recorte_activo"):
+            self.image_container.set_recorte_activo(
+                self.chk_recorte_rectangulo.get_active()
+            )
 
         self.resultados_stack = Adw.ViewStack()
+        # El ViewStack es ahora el área principal: sin el visor arriba, sus
+        # pestañas ocupan el espacio central (expande en vertical).
         self.resultados_stack.set_size_request(-1, 150)
-        self.resultados_stack.set_vexpand(False)
+        self.resultados_stack.set_vexpand(True)
 
         paginas = [
             ("Original", "image-x-generic-symbolic"),
@@ -468,7 +479,15 @@ class OdinMainWindow(Adw.ApplicationWindow):
             img_result.set_can_shrink(True)
             img_result.set_content_fit(Gtk.ContentFit.CONTAIN)
 
-            if id_pestaña == "bordes":
+            if id_pestaña == "original":
+                # La pestaña «Original» ES el visor interactivo (decisión del
+                # usuario, 2026-12-19): la imagen cargada se ve una sola vez
+                # y el ROI de recorte se edita ahí mismo. No lleva
+                # `Gtk.Picture`: el visor muestra la imagen con
+                # `cargar_imagen`, no con texturas del pipeline.
+                box_pestaña.append(self.image_container)
+                self.vistas_procesadas[id_pestaña] = self.image_container
+            elif id_pestaña == "bordes":
                 # S2: la geometría medida se pinta en su propia capa de
                 # dibujo, como overlay del ráster, nunca dentro de él.
                 marco = Gtk.Overlay()
@@ -476,10 +495,10 @@ class OdinMainWindow(Adw.ApplicationWindow):
                 self.capa_mediciones = CapaMedicion()
                 marco.add_overlay(self.capa_mediciones)
                 box_pestaña.append(marco)
+                self.vistas_procesadas[id_pestaña] = img_result
             else:
                 box_pestaña.append(img_result)
-
-            self.vistas_procesadas[id_pestaña] = img_result
+                self.vistas_procesadas[id_pestaña] = img_result
 
             self.resultados_stack.add_titled_with_icon(
                 box_pestaña, id_pestaña, nombre, icono
@@ -580,6 +599,23 @@ class OdinMainWindow(Adw.ApplicationWindow):
             self.row_geometria.set_subtitle("Fijada por el operador: círculo")
         else:
             self.row_geometria.set_subtitle("Fijada por el operador: recta")
+
+    def _modo_recorte_cambiado(self, boton: Gtk.CheckButton) -> None:
+        """El operador cambió el selector de recorte: sincroniza el visor.
+
+        Sigue el patrón de `_geometria_elegida`: sólo el botón que quedó
+        activo fija el modo; el desactivado no pisa la elección.
+        """
+        if not boton.get_active():
+            return
+        contenedor = getattr(self, "image_container", None)
+        if contenedor is None or not hasattr(
+            contenedor, "set_recorte_activo"
+        ):
+            # El visor aún no existe (los radios se crean antes que el
+            # visor) o es el fallback `Gtk.Picture`, sin recorte.
+            return
+        contenedor.set_recorte_activo(self.chk_recorte_rectangulo.get_active())
 
     def _reset_selecto_geometria(self) -> None:
         """Vuelve el selector de geometría a «Automático» para la nueva imagen.
@@ -770,8 +806,10 @@ class OdinMainWindow(Adw.ApplicationWindow):
     # Qué resultado del pipeline se publica en qué pestaña. El mapeo es
     # conocimiento de la vista: el controlador solo nombra las salidas del
     # pipeline, no las pestañas (AGENTS.md §4).
+    # «inicial» no se publica: la pestaña «Original» ES el visor interactivo
+    # y muestra siempre la imagen cargada (`cargar_imagen`), no la del
+    # pipeline (que con recorte sería la recortada).
     _PESTAÑA_POR_RESULTADO: ClassVar[dict[str, str]] = {
-        "inicial": "original",
         "gx": "gradiente x",
         "gy": "gradiente y",
         "mag": "magnitud",

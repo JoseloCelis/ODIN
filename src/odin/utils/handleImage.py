@@ -81,9 +81,15 @@ def recortar_imagen(self: Any) -> Recorte | None:
         # Dimensiones de la matriz original
         alto_imagen, ancho_imagen = self.image_loaded.shape[:2]
 
-        # Dimensiones del widget en pantalla
-        ancho_widget = self.image_container.get_width()
-        alto_widget = self.image_container.get_height()
+        # Dimensiones del widget en pantalla. Con el visor dentro de una
+        # pestaña oculta del ViewStack la asignación en vivo es 0, así que el
+        # visor expone `dimensiones_widget()`: el último tamaño conocido, el
+        # mismo con el que tradujo el ROI a coordenadas de widget.
+        if hasattr(self.image_container, "dimensiones_widget"):
+            ancho_widget, alto_widget = self.image_container.dimensiones_widget()
+        else:
+            ancho_widget = self.image_container.get_width()
+            alto_widget = self.image_container.get_height()
 
         if ancho_widget == 0 or alto_widget == 0:
             return _imagen_completa(self)

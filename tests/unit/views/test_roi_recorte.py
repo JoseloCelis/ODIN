@@ -299,3 +299,70 @@ def test_cargar_imagen_nueva_limpia_el_rectangulo() -> None:
         "el ROI de la imagen anterior sobrevivió a `cargar_imagen`"
     )
     assert _transparente(superficie), "el ROI viejo sigue pintado"
+
+
+# --- S6: ROI según modo ------------------------------------------------------
+
+
+def test_set_recorte_activo_false_devuelve_none_y_conserva_la_region() -> None:
+    visor = _visor()
+    _arrastre(visor, 40, 30, 240, 130)
+    assert visor._rectangulo_visible() is not None
+
+    visor.set_recorte_activo(False)
+
+    assert visor._recorte_activo is False
+    assert visor._rectangulo_visible() is None
+    # La región del ROI se conserva (no se borra).
+    assert visor._roi_imagen is not None
+
+    visor.set_recorte_activo(True)
+    visible = visor._rectangulo_visible()
+    assert visible is not None
+    rect, con_asas = visible
+    assert (rect[0], rect[1], rect[2], rect[3]) == pytest.approx(
+        (40, 30, 240, 130)
+    )
+    assert con_asas is True
+
+
+def test_set_recorte_activo_false_no_pinta_el_rectangulo() -> None:
+    visor = _visor()
+    _arrastre(visor, 40, 30, 240, 130)
+    visor.set_recorte_activo(False)
+    superficie = _repintar(visor, *VISOR)
+    assert _transparente(superficie), (
+        "el ROI se pintó aunque el modo de recorte está desactivado"
+    )
+
+
+def test_al_crear_roi_se_invoca_al_crear_un_roi_por_arrastre() -> None:
+    visor = _visor()
+    invocado = []
+    visor.al_crear_roi = lambda: invocado.append(True)
+    _arrastre(visor, 10, 10, 100, 60)
+    assert invocado, "al_crear_roi no se invocó al crear un ROI por arrastre"
+
+
+def test_al_crear_roi_no_se_invoca_al_mover_redimensionar() -> None:
+    visor = _visor()
+    invocado = []
+    visor.al_crear_roi = lambda: invocado.append(True)
+    _arrastre(visor, 40, 30, 240, 130)  # crea un ROI por arrastre
+    assert invocado, "la creación de un ROI debe invocar al_crear_roi"
+    n = len(invocado)
+    _arrastre(visor, 240, 130, 300, 160)  # redimensionar desde una asa
+    assert len(invocado) == n
+    _arrastre(visor, 100, 60, 140, 80)  # mover desde adentro
+    assert len(invocado) == n
+
+
+def test_al_crear_roi_no_se_invoca_si_el_rectangulo_es_invalido() -> None:
+    visor = _visor()
+    invocado = []
+    visor.al_crear_roi = lambda: invocado.append(True)
+    _arrastre(visor, 40, 30, 240, 130)  # crea un ROI por arrastre
+    assert invocado
+    n = len(invocado)
+    _arrastre(visor, 10, 180, 12, 181)  # arrastre < 5 px desde afuera
+    assert len(invocado) == n
