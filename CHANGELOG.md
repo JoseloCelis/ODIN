@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/JoseloCelis/ODIN/compare/v0.15.0...v0.16.0) (2026-12-22)
+
+
+### Features
+
+* **overlay:** etiqueta del círculo con centro y radio como el board 06 ([45b8edb](https://github.com/JoseloCelis/ODIN/commit/45b8edb783d05b495b92c174c74f08b046dd3f10))
+* **visor:** ROI de recorte persistente y editable con conversión única imagen↔widget ([ac4f4e0](https://github.com/JoseloCelis/ODIN/commit/ac4f4e094d9eee659c8050f416fe94409442ff64))
+* **vistas:** aviso no modal de corrida sin medición y bitácora de fallos ([#223](https://github.com/JoseloCelis/ODIN/issues/223)) ([1e9e387](https://github.com/JoseloCelis/ODIN/commit/1e9e3876e68c776ec45f662b14f38d2bdc6073bb))
+
+
+### Bug Fixes
+
+* **procesamiento:** acotar la memoria del Hough de rectas por bloques ([#221](https://github.com/JoseloCelis/ODIN/issues/221)) ([fbbcbdf](https://github.com/JoseloCelis/ODIN/commit/fbbcbdf0ea39087f044848724faa0b540801b5d7))
+* **pruebas:** descartar rotación con candidatas indistinguibles en el test de pares de orillas ([#226](https://github.com/JoseloCelis/ODIN/issues/226)) ([4daf415](https://github.com/JoseloCelis/ODIN/commit/4daf4155e94f8533f246638d7b475aeb37a490a0))
+
 ## [0.15.0](https://github.com/JoseloCelis/ODIN/compare/v0.14.0...v0.15.0) (2026-12-17)
 
 
