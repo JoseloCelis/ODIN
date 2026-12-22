@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/JoseloCelis/ODIN/compare/v0.17.0...v0.18.0) (2026-12-22)
+
+
+### Features
+
+* **estado:** mostrar el aviso de corrida sin medición como texto en la caja de estado ([#231](https://github.com/JoseloCelis/ODIN/issues/231)) ([#235](https://github.com/JoseloCelis/ODIN/issues/235)) ([c3124cc](https://github.com/JoseloCelis/ODIN/commit/c3124cce72516e95f163c0670b45c31610ab3c01))
+
 ## [0.17.0](https://github.com/JoseloCelis/ODIN/compare/v0.16.0...v0.17.0) (2026-12-22)
 
 
