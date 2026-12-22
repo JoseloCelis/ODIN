@@ -1,9 +1,9 @@
-"""Aviso no modal de corrida sin medición (issue #223, specs S1 y S2).
+"""Aviso de corrida sin medición en la caja de estado (issue #231).
 
-El `Adw.Banner` vive en el cuerpo de la ventana, por encima del
-`Adw.ViewStack`, así que es visible desde cualquier pestaña sin usar un
-diálogo modal. Requiere display GDK; sin él los tests se omiten (mismo
-patrón que `tests/unit/views/test_operador_compacto.py`).
+El aviso ya no es un `Adw.Banner`: vive en la caja de estado de la ventana
+(board 02, 158 px), sólo texto en color de aviso y sin botón. Requiere
+display GDK; sin él los tests se omiten (mismo patrón que
+`tests/unit/views/test_operador_compacto.py`).
 """
 
 import io
@@ -55,6 +55,16 @@ def _cadena_de_padres(widget) -> list:
     return cadena
 
 
+def _descendientes(widget) -> list:
+    hijos = []
+    hijo = widget.get_first_child()
+    while hijo is not None:
+        hijos.append(hijo)
+        hijos.extend(_descendientes(hijo))
+        hijo = hijo.get_next_sibling()
+    return hijos
+
+
 def _trazo() -> MedicionTrazo:
     """Trazo horizontal de 40 px entre x=50 y x=150, en imagen 200×100."""
     import numpy as np
@@ -81,37 +91,35 @@ def _plan_recta() -> PlanGeometria:
     )
 
 
-# --- S1/S2: el banner existe, arranca oculto y queda por encima del stack ---
+# --- S5: el aviso es texto de la caja de estado, no un banner ---------------
 
 
-def test_el_aviso_arranca_oculto_y_por_encima_del_view_stack() -> None:
+def test_el_aviso_arranca_oculto_dentro_de_la_caja_de_estado() -> None:
     win = _ventana()
-    aviso = win.aviso_sin_medicion
+    aviso = win.lbl_aviso
 
-    assert isinstance(aviso, Adw.Banner)
-    assert aviso.get_revealed() is False, "el aviso no debe verse al construir"
-
-    padre = aviso.get_parent()
-    assert padre is not None
-    assert padre.get_first_child() is aviso, "el aviso va primero en el cuerpo"
-    assert any(
-        p == padre for p in _cadena_de_padres(win.resultados_stack)
-    ), "el aviso debe estar por encima del Adw.ViewStack, visible en cualquier pestaña"
+    assert aviso.get_visible() is False, "el aviso no debe verse al construir"
+    assert win.box_estado in _cadena_de_padres(aviso), (
+        "el aviso vive en la caja de estado (board 02)"
+    )
+    assert not any(
+        isinstance(w, Adw.Banner) for w in _descendientes(win)
+    ), "el aviso ya no usa Adw.Banner (#231)"
 
 
 def test_mostrar_aviso_sin_medicion_hace_visible_el_texto_con_el_motivo() -> None:
     win = _ventana()
 
     win.mostrar_aviso_sin_medicion(MOTIVO_PRUEBA)
-    assert win.aviso_sin_medicion.get_revealed() is True
+    assert win.lbl_aviso.get_visible() is True
 
-    titulo = win.aviso_sin_medicion.get_title() or ""
-    assert MOTIVO_PRUEBA in titulo, "el aviso debe mostrar el motivo de la corrida"
-    assert "sin medición" in titulo, "el título debe explicar que no midió"
+    texto = win.lbl_aviso.get_text() or ""
+    assert MOTIVO_PRUEBA in texto, "el aviso debe mostrar el motivo de la corrida"
+    assert "sin medición" in texto, "el título debe explicar que no midió"
 
     # Idempotente: repetir la llamada no oculta ni reinicia el aviso.
     win.mostrar_aviso_sin_medicion(MOTIVO_PRUEBA)
-    assert win.aviso_sin_medicion.get_revealed() is True
+    assert win.lbl_aviso.get_visible() is True
 
 
 def test_ocultar_aviso_sin_medicion_lo_oculta_y_es_idempotente() -> None:
@@ -119,10 +127,10 @@ def test_ocultar_aviso_sin_medicion_lo_oculta_y_es_idempotente() -> None:
     win.mostrar_aviso_sin_medicion(MOTIVO_PRUEBA)
 
     win.ocultar_aviso_sin_medicion()
-    assert win.aviso_sin_medicion.get_revealed() is False
+    assert win.lbl_aviso.get_visible() is False
 
     win.ocultar_aviso_sin_medicion()
-    assert win.aviso_sin_medicion.get_revealed() is False
+    assert win.lbl_aviso.get_visible() is False
 
 
 def test_una_corrida_que_sigue_midiendo_oculta_el_aviso() -> None:
@@ -134,31 +142,11 @@ def test_una_corrida_que_sigue_midiendo_oculta_el_aviso() -> None:
     win.controller._guardar_medicion(_trazo(), _plan_recta())
     _drenar_idles()
 
-    assert win.aviso_sin_medicion.get_revealed() is False
+    assert win.lbl_aviso.get_visible() is False
 
 
-# --- S1: la acción del banner lleva al selector «Geometría» ------------------
-
-
-def test_el_boton_del_aviso_lleva_al_selector_de_geometria() -> None:
+def test_el_aviso_no_tiene_boton_ni_accion() -> None:
+    """S5 (decisión del usuario): sólo texto, sin botón."""
     win = _ventana()
-    win.present()
-    _drenar_idles()
-
-    assert "Geometría" in (win.aviso_sin_medicion.get_button_label() or "")
-
-    # El foco arranca en otra fila para que la acción lo tenga que mover.
-    win.btn_procesar.grab_focus()
-    _drenar_idles()
-    assert win.row_geometria.is_focus() is False
-
-    win.mostrar_aviso_sin_medicion(MOTIVO_PRUEBA)
-    win.aviso_sin_medicion.emit("button-clicked")
-    _drenar_idles()
-
-    assert win.row_geometria.is_focus() is True, (
-        "la acción del banner debe enfocar el selector «Geometría»"
-    )
-
-    win.close()
-    _drenar_idles()
+    assert not hasattr(win, "_ir_a_selector_geometria")
+    assert not hasattr(win, "aviso_sin_medicion")
