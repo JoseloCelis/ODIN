@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "comments": [
+    {
+      "id": "wtocv9pt",
+      "file": "02-dashboard-principal.html",
+      "selector": "body > div > div:nth-of-type(61)",
+      "excerpt": "",
+      "comment": "En este espacio debería aparecer todo mensaje para el usuario. por tanto el mensaje que se incluyo con el adw banner, debería ir aquí. Y posiblemente no debería usarse el banner solo texto. ¿Que opinas de esto ultimo?",
+      "createdAt": "2026-12-21T18:54:51.392Z",
+      "status": "resolved",
+      "sentAt": null,
+      "resolvedAt": "2026-12-22T17:39:55.925Z",
+      "resolution": "Aviso movido a la caja de estado como texto ámbar (#F59E0B) sin banner ni botón; la caja de estado ahora lleva borde #3A3A3A de 1 px y radio 8 px como en el board 02."
+    },
+    {
+      "id": "uw1dk7sv",
+      "file": "02-dashboard-principal.html",
+      "selector": "body > div > div:nth-of-type(61)",
+      "excerpt": "",
+      "comment": "no veo esto como caja",
+      "createdAt": "2026-12-21T18:55:18.728Z",
+      "status": "resolved",
+      "sentAt": null,
+      "resolvedAt": "2026-12-22T17:39:55.925Z",
+      "resolution": "Aviso movido a la caja de estado como texto ámbar (#F59E0B) sin banner ni botón; la caja de estado ahora lleva borde #3A3A3A de 1 px y radio 8 px como en el board 02."
+    }
+  ]
+}

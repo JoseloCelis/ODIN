@@ -513,9 +513,14 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.lbl_metricas.set_margin_bottom(8)
 
         box_estado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        # Caja de estado del board 02: fondo #2e2e2e, borde #3a3a3a de 1 px
+        # (`border.thin`) y radio 8 px (`radius.md`). Sin borde/radio el área de
+        # estado no se lee como caja (comentario del canvas `uw1dk7sv`).
         box_estado_css = b'''
             box {
                 background-color: #2e2e2e;
+                border: 1px solid #3a3a3a;
+                border-radius: 8px;
             }
         '''
         box_estado_provider = Gtk.CssProvider()

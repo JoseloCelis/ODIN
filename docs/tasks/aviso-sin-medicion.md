@@ -87,4 +87,8 @@ verificador `mxu0zmmc`.
   idempotente e intacto en su contrato con el controlador
   (`mostrar_aviso_sin_medicion` / `ocultar_aviso_sin_medicion`). Sin botón ni
   `_ir_a_selector_geometria`. `box_estado` queda expuesto como `self.box_estado`
-  para la prueba. Suite: **839 passed, 1 xfailed**.
+  para la prueba. Suite: **839 passed, 1 xfailed**. Además la caja de estado recibe el borde
+  `1px #3a3a3a` y radio `8px` del board 02 (`uw1dk7sv`: «no veo esto como caja»),
+  board 02 actualizado en Penpot (texto «Aviso» en `#F59E0B`, 12 px, tokens
+  `color.warning`/`type.small`/`weight.regular`), espejo regenerado con
+  `gen_mirror.py` y comentarios `wtocv9pt`/`uw1dk7sv` resueltos.
