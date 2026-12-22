@@ -12,7 +12,7 @@ gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 gi.require_version('Gdk', '4.0')
 
-from typing import Any
+from typing import Any, Sequence
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
@@ -42,6 +42,8 @@ class OperadorCompacto(Adw.ApplicationWindow):
         # Referencias a la medición (se inicializan vacías)
         self.ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
         self.ultima_procedencia = None
+        # Lista de todas las mediciones (para multi-trazo, S3)
+        self.ultimas_mediciones: Sequence[MedicionCirculo | MedicionTrazo] = []
 
         # Construir la UI
         self._construir_ui()
@@ -345,19 +347,35 @@ class OperadorCompacto(Adw.ApplicationWindow):
         return tarjeta
 
     def _actualizar_metricas(self) -> None:
-        """Actualiza las tarjetas con los valores de la última medición."""
+        """Actualiza las tarjetas con los valores de la medición (o lista de trazos).
+
+        S3: con N>1 trazos, geometría muestra 'Recta ×N' y métricas de la primera.
+        """
         if self.ultima_medicion is None:
             return
 
+        # Contar cuántos trazos hay (para mostrar 'Recta ×N')
+        trazos = [
+            pieza for pieza in (self.ultimas_mediciones or [self.ultima_medicion])
+            if isinstance(pieza, MedicionTrazo)
+        ]
+        num_trazos = len(trazos) if trazos else 0
+
         m = self.ultima_medicion
         if isinstance(m, MedicionCirculo):
+            # Círculos: sin cambio de comportamiento (S3)
             self.tarjeta_geometria.valor_label.set_text("Círculo")
             self.tarjeta_ancho.valor_label.set_text(f"{m.radio_ajustado * 2:.2f} px")
             self.tarjeta_radio.valor_label.set_text(f"{m.radio_ajustado:.2f} px")
             self.tarjeta_centro.valor_label.set_text(f"{m.centro[0]:.1f} / {m.centro[1]:.1f} px")
             self.tarjeta_residual.valor_label.set_text(f"{m.pv:.3f} px")
         else:  # MedicionTrazo
-            self.tarjeta_geometria.valor_label.set_text("Recta")
+            # S3: si hay N>1 trazos, mostrar 'Recta ×N'
+            if num_trazos > 1:
+                self.tarjeta_geometria.valor_label.set_text(f"Recta ×{num_trazos}")
+            else:
+                self.tarjeta_geometria.valor_label.set_text("Recta")
+            # Las tarjetas de ancho, centro y radio muestran los valores de la primera pieza
             self.tarjeta_ancho.valor_label.set_text(f"{m.ancho:.2f} px")
             self.tarjeta_residual.valor_label.set_text(f"--")
             self.tarjeta_centro.valor_label.set_text(f"{m.centro[0]:.1f} / {m.centro[1]:.1f} px")

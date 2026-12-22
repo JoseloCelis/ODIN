@@ -225,6 +225,9 @@ class OdinController:
         # Crear la ventana del operador compacto
         operador = OperadorCompacto(application=self.main_window.get_application())
         operador.ultima_medicion = self.ultima_medicion
+        # La lista completa de la corrida (#237): con N trazos el panel muestra
+        # «Recta ×N» y las métricas de la primera pieza.
+        operador.ultimas_mediciones = list(self.ultimas_mediciones)
         operador.connect('destroy', self._on_operador_cerrado)
         operador.present()
 
