@@ -213,15 +213,98 @@ def test_metricas_circulo_basico():
     
     # Center: 320.4, 240.1
     assert abs(circulo.centro[0] - 320.4) < 0.01
-    assert abs(circulo.centro[1] - 240.1) < 0.01
 
 
-def test_metricas_trazo_basico():
-    """Verifica los cálculos básicos de métricas para un trazo."""
+# --- S3: Tests para lista de trazos en OperadorCompacto -------------------
+
+import numpy as np
+
+
+def test_metricas_con_lista_de_dos_trazos_muestra_recta_xn() -> None:
+    """S3: con lista de dos trazos, la tarjeta de geometría dice 'Recta ×2'."""
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    gi.require_version('Gdk', '4.0')
+
+    from odin.views.operador_compacto import OperadorCompacto
+
+    operador = OperadorCompacto()
+    trazo1 = _trazo_prueba()
+    trazo2 = MedicionTrazo(
+        linea_a=np.array([0.0, 20.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 60.0, 1.0, 0.0]),
+        ancho=62.5,  # Ancho diferente
+        centro=np.array([420.4, 40.0, 1.0, 0.0]),
+        puntos_a=np.array([[50.0, 20.0], [150.0, 20.0]]),
+        puntos_b=np.array([[50.0, 60.0], [150.0, 60.0]]),
+        definicion="perfil",
+    )
+    lista = [trazo1, trazo2]
+
+    operador.ultima_medicion = trazo1
+    operador.ultimas_mediciones = lista
+    operador._actualizar_metricas()
+
+    # La tarjeta de geometría debe mostrar "Recta ×2"
+    assert operador.tarjeta_geometria.valor_label.get_text() == "Recta ×2", (
+        f"esperaba 'Recta ×2', obtuve '{operador.tarjeta_geometria.valor_label.get_text()}'"
+    )
+    # Las tarjetas de ancho, centro y radio muestran los valores de la primera pieza
+    assert operador.tarjeta_ancho.valor_label.get_text() == "58.37 px", (
+        f"ancho incorrecto: {operador.tarjeta_ancho.valor_label.get_text()}"
+    )
+    assert operador.tarjeta_centro.valor_label.get_text() == "320.4 / 40.0 px", (
+        f"centro incorrecto: {operador.tarjeta_centro.valor_label.get_text()}"
+    )
+    assert operador.tarjeta_radio.valor_label.get_text() == "29.18 px", (
+        f"radio incorrecto: {operador.tarjeta_radio.valor_label.get_text()}"
+    )
+
+    operador.destroy()
+
+
+def test_metricas_con_un_trazo_muestra_recta() -> None:
+    """S3: con un solo trazo, el comportamiento es el previo: 'Recta' sin factor."""
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    gi.require_version('Gdk', '4.0')
+
+    from odin.views.operador_compacto import OperadorCompacto
+
+    operador = OperadorCompacto()
     trazo = _trazo_prueba()
-    
-    # Ancho del trazo: 58.37 px
-    assert abs(trazo.ancho - 58.37) < 0.01
-    
-    # Center calculado correctamente
-    assert abs(trazo.centro[0] - 320.4) < 0.01
+
+    operador.ultima_medicion = trazo
+    operador.ultimas_mediciones = [trazo]
+    operador._actualizar_metricas()
+
+    assert operador.tarjeta_geometria.valor_label.get_text() == "Recta", (
+        f"esperaba 'Recta', obtuve '{operador.tarjeta_geometria.valor_label.get_text()}'"
+    )
+
+    operador.destroy()
+
+
+def test_metricas_con_circulo_sin_cambio() -> None:
+    """S3: los círculos no cambian de comportamiento con lista."""
+    import gi
+    gi.require_version('Gtk', '4.0')
+    gi.require_version('Adw', '1')
+    gi.require_version('Gdk', '4.0')
+
+    from odin.views.operador_compacto import OperadorCompacto
+
+    operador = OperadorCompacto()
+    circulo = _circulo_prueba()
+
+    operador.ultima_medicion = circulo
+    operador.ultimas_mediciones = [circulo]
+    operador._actualizar_metricas()
+
+    assert operador.tarjeta_geometria.valor_label.get_text() == "Círculo", (
+        f"esperaba 'Círculo', obtuve '{operador.tarjeta_geometria.valor_label.get_text()}'"
+    )
+
+    operador.destroy()

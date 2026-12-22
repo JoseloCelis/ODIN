@@ -147,7 +147,8 @@ def test_guardar_medicion_despacha_la_capa_por_idle() -> None:
 
     _drenar_idles()
 
-    assert win.capa_mediciones.medicion is trazo, (
+    # S3: ahora puede ser una lista con un solo elemento
+    assert win.capa_mediciones.medicion == [trazo] or win.capa_mediciones.medicion is trazo, (
         "tras drenar los idles la capa debe mostrar la medición guardada"
     )
 

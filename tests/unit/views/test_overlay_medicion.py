@@ -366,3 +366,65 @@ def test_dibujar_circulo_usa_geometria_circulo_del_modulo(monkeypatch) -> None:
     overlay.dibujar_medicion(cr, circulo, IMAGEN, IMAGEN)
 
     assert llamadas.get("geometria_circulo") is circulo
+
+
+# --- S3: dibujo de lista de mediciones (multi-trazo) ------------------------
+
+def _trazo_desplazado_y() -> MedicionTrazo:
+    """Segundo trazo horizontal en y=70..90, desplazado verticalmente."""
+    return MedicionTrazo(
+        linea_a=np.array([0.0, 70.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 90.0, 1.0, 0.0]),
+        ancho=40.0,
+        centro=np.array([0.0, 80.0, 1.0, 0.0]),
+        puntos_a=np.array([[50.0, 70.0], [150.0, 70.0]]),
+        puntos_b=np.array([[50.0, 90.0], [150.0, 90.0]]),
+        definicion="perfil",
+    )
+
+
+def test_dibujar_medicion_con_lista_de_dos_trazos_pinta_ambos() -> None:
+    """S3: con lista de dos trazos, pinta orillas, centro y cota de AMBOS."""
+    trazo1 = _trazo_horizontal()
+    trazo2 = _trazo_desplazado_y()
+    lista_trazos = [trazo1, trazo2]
+    superficie, cr = _superficie(*IMAGEN)
+
+    overlay.dibujar_medicion(cr, lista_trazos, IMAGEN, IMAGEN)
+
+    # Primer trazo (y=20..60, centro y=40)
+    assert _pintada(superficie, 100, 20), "falta orilla A del primer trazo en y=20"
+    assert _pintada(superficie, 100, 60), "falta orilla B del primer trazo en y=60"
+    assert _pintada(superficie, 60, 40), "falta centro del primer trazo en y=40"
+    assert _pintada(superficie, 100, 40), "falta cota del primer trazo"
+    # Segundo trazo (y=70..90, centro y=80)
+    assert _pintada(superficie, 100, 70), "falta orilla A del segundo trazo en y=70"
+    assert _pintada(superficie, 100, 90), "falta orilla B del segundo trazo en y=90"
+    assert _pintada(superficie, 60, 80), "falta centro del segundo trazo en y=80"
+    assert _pintada(superficie, 100, 80), "falta cota del segundo trazo"
+    # Fuera de la geometría de ambos trazos: nada.
+    assert not _pintada(superficie, 180, 80, radio=1), "pintó donde no debería"
+    # Ambas cotas deben estar visibles
+    assert _pintada(superficie, 100, 40), "cota del primer trazo no pintada"
+    assert _pintada(superficie, 100, 80), "cota del segundo trazo no pintada"
+
+
+def test_dibujar_medicion_con_lista_vacia_no_pinta_nada() -> None:
+    """S3: lista vacía no dibuja nada."""
+    superficie, cr = _superficie(*IMAGEN)
+
+    overlay.dibujar_medicion(cr, [], IMAGEN, IMAGEN)
+
+    assert _transparente(superficie)
+
+
+def test_dibujar_medicion_con_circulo_en_lista_solo_pinta_este() -> None:
+    """S3: si la lista contiene un círculo, se pinta el círculo."""
+    circulo = _circulo_prueba()
+    superficie, cr = _superficie(200, 100)
+
+    overlay.dibujar_medicion(cr, [circulo], IMAGEN, (200, 100))
+
+    assert _pintada(superficie, 130, 50), "falta circunferencia en cx + r"
+    assert _pintada(superficie, 70, 50), "falta circunferencia en cx - r"
+    assert _pintada(superficie, 100, 50), "falta marca del centro"

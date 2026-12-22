@@ -172,3 +172,68 @@ def test_la_capa_usa_las_funciones_puras_del_modulo(monkeypatch) -> None:
 
     assert llamadas.get("tramo_medido"), "la capa no usó `tramo_medido`"
     assert llamadas.get("transformar_contain"), "la capa no usó `transformar_contain`"
+
+
+# --- S3: CapaMedicion con lista de mediciones ---------------------------
+
+def test_capa_acepta_lista_de_trazos_en_actualizar() -> None:
+    """S3: `actualizar()` acepta una lista de trazos y la guarda normalizada."""
+    capa = CapaMedicion()
+    capa.definir_imagen(200, 100)
+    trazo1 = _trazo((200, 100))
+    trazo2 = MedicionTrazo(
+        linea_a=np.array([0.0, 70.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 90.0, 1.0, 0.0]),
+        ancho=25.0,
+        centro=np.array([0.0, 80.0, 1.0, 0.0]),
+        puntos_a=np.array([[30.0, 70.0], [90.0, 70.0]]),
+        puntos_b=np.array([[30.0, 90.0], [90.0, 90.0]]),
+        definicion="perfil",
+    )
+    lista = [trazo1, trazo2]
+
+    capa.actualizar(lista)
+
+    assert capa.medicion == lista, "la capa debe guardar la lista completa"
+
+
+def test_capa_limpiar_pone_medicion_none() -> None:
+    """S3: `limpiar()` pone `None` incluso si tenía una lista."""
+    capa = CapaMedicion()
+    capa.definir_imagen(200, 100)
+    trazo = _trazo((200, 100))
+    lista = [trazo]
+
+    capa.actualizar(lista)
+    capa.limpiar()
+
+    assert capa.medicion is None
+
+
+def test_capa_pinta_cada_trazo_de_una_lista() -> None:
+    """S3: con lista de dos trazos, la capa pinta la geometría de ambos."""
+    capa = CapaMedicion()
+    capa.definir_imagen(200, 100)
+    trazo1 = _trazo((200, 100))
+    trazo2 = MedicionTrazo(
+        linea_a=np.array([0.0, 70.0, 1.0, 0.0]),
+        linea_b=np.array([0.0, 90.0, 1.0, 0.0]),
+        ancho=25.0,
+        centro=np.array([0.0, 80.0, 1.0, 0.0]),
+        puntos_a=np.array([[30.0, 70.0], [90.0, 70.0]]),
+        puntos_b=np.array([[30.0, 90.0], [90.0, 90.0]]),
+        definicion="perfil",
+    )
+    lista = [trazo1, trazo2]
+
+    # Actualizar la capa con la lista de trazos
+    capa.actualizar(lista)
+    superficie, cr = _superficie(200, 100)
+    capa.al_dibujar(capa, cr, 200, 100)
+
+    # Primer trazo (y=10, 30, centro y=20)
+    assert _pintada(superficie, 50, 10), "falta orilla A del primer trazo"
+    assert _pintada(superficie, 50, 30), "falta orilla B del primer trazo"
+    # Segundo trazo (y=70, 90, centro y=80)
+    assert _pintada(superficie, 50, 70), "falta orilla A del segundo trazo"
+    assert _pintada(superficie, 50, 90), "falta orilla B del segundo trazo"

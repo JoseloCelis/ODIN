@@ -28,7 +28,7 @@ Identificadores, comentarios y textos en español.
 
 from __future__ import annotations
 
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, Sequence
 
 import gi
 
@@ -214,20 +214,31 @@ def texto_circulo(centro: Punto, radio: float) -> str:
 
 def dibujar_medicion(
     cr: Any,
-    medicion: MedicionCirculo | MedicionTrazo | None,
+    medicion: MedicionCirculo | MedicionTrazo | Sequence[MedicionCirculo | MedicionTrazo] | None,
     tam_imagen: tuple[int, int],
     tam_widget: tuple[int, int],
     desplazamiento: tuple[float, float] = (0.0, 0.0),
 ) -> None:
-    """Dibuja la medición sobre el contexto cairo de la capa (S1, S2, S4).
+    """Dibuja una o varias mediciones sobre el contexto cairo de la capa (S1, S2, S3, S4).
 
-    `None` no dibuja nada (S4). `desplazamiento` baja la medición, medida en
-    el marco de la imagen completa, al marco del ráster mostrado (recorte de
-    imagen); con imagen completa es cero. Las dimensiones inválidas omiten el
-    dibujo: sin la imagen publicada no hay transformación posible.
+    - `None` o lista vacía: no dibuja nada.
+    - Un solo elemento (no lista): comportamiento identico al anterior.
+    - Una secuencia de mediciones: pinta cada una (S3).
+    `desplazamiento` baja la medición, medida en el marco de la imagen completa,
+    al marco del ráster mostrado (recorte de imagen); con imagen completa es cero.
+    Las dimensiones inválidas omiten el dibujo: sin la imagen publicada no hay
+    transformación posible.
     """
+    # Normalizar: convertir una medición única o None a una lista (o vacía)
     if medicion is None:
         return
+    if isinstance(medicion, list):
+        if len(medicion) == 0:
+            return
+        mediciones: Sequence[MedicionCirculo | MedicionTrazo] = medicion
+    else:
+        mediciones = [medicion]
+
     ancho_img, alto_img = tam_imagen
     ancho_widget, alto_widget = tam_widget
     if ancho_img <= 0 or alto_img <= 0:
@@ -244,10 +255,11 @@ def dibujar_medicion(
             tam_widget,
         )
 
-    if isinstance(medicion, MedicionTrazo):
-        _dibujar_trazo(cr, medicion, a_widget)
-    elif isinstance(medicion, MedicionCirculo):
-        _dibujar_circulo(cr, medicion, a_widget)
+    for medicion_item in mediciones:
+        if isinstance(medicion_item, MedicionTrazo):
+            _dibujar_trazo(cr, medicion_item, a_widget)
+        elif isinstance(medicion_item, MedicionCirculo):
+            _dibujar_circulo(cr, medicion_item, a_widget)
 
 
 # --- Dibujo ------------------------------------------------------------------
@@ -396,13 +408,13 @@ class CapaMedicion(Gtk.DrawingArea):
         super().__init__()
         self.set_hexpand(True)
         self.set_vexpand(True)
-        self._medicion: MedicionCirculo | MedicionTrazo | None = None
+        self._medicion: MedicionCirculo | MedicionTrazo | Sequence[MedicionCirculo | MedicionTrazo] | None = None
         self._tam_imagen: tuple[int, int] = (0, 0)
         self._desplazamiento: tuple[float, float] = (0.0, 0.0)
         self.set_draw_func(self.al_dibujar)
 
     @property
-    def medicion(self) -> MedicionCirculo | MedicionTrazo | None:
+    def medicion(self) -> MedicionCirculo | MedicionTrazo | Sequence[MedicionCirculo | MedicionTrazo] | None:
         """Medición publicada en la capa; `None` si no hay nada que dibujar."""
         return self._medicion
 
@@ -418,7 +430,7 @@ class CapaMedicion(Gtk.DrawingArea):
 
     def actualizar(
         self,
-        medicion: MedicionCirculo | MedicionTrazo | None,
+        medicion: MedicionCirculo | MedicionTrazo | Sequence[MedicionCirculo | MedicionTrazo] | None,
         desplazamiento: tuple[float, float] = (0.0, 0.0),
     ) -> None:
         """Publica (o retira con `None`) la medición y repinta (S3, S4)."""

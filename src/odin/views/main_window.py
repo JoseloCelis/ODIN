@@ -716,6 +716,10 @@ class OdinMainWindow(Adw.ApplicationWindow):
         medición vieja—, y con recorte baja la medición del marco de la imagen
         completa al del ráster mostrado (S4, S6).
 
+        S3: publica `ultimas_mediciones` si no está vacía, si no `ultima_medicion`
+        (fallback para compatibilidad con dobles/consumidores que sólo fijan
+        `ultima_medicion`).
+
         Returns:
             bool: `False`, para que el callback de `idle_add` se retire.
         """
@@ -726,7 +730,9 @@ class OdinMainWindow(Adw.ApplicationWindow):
         desplazamiento = (
             (0.0, 0.0) if recorte is None else tuple(recorte.desplazamiento)
         )
-        capa.actualizar(self.controller.ultima_medicion, desplazamiento)
+        # S3: publica la lista si existe y no está vacía
+        medicion = self.controller.ultimas_mediciones or self.controller.ultima_medicion
+        capa.actualizar(medicion, desplazamiento)
         return False
 
     def on_exportar_mediciones(self, action: Any, _param: Any) -> None:
