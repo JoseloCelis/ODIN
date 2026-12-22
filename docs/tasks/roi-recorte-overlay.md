@@ -137,3 +137,9 @@ círculo con el centro, como muestra el board.
 - L11 (usuario, 2026-12-21): el tamaño fue afinándose con la pantalla real del
   usuario: 1600×900 → 1600×1200 → 1680×1050 → **1680×900** (valor final; la ventana
   debe caber completa en el monitor).
+- L12 (usuario, 2026-12-21): «acomoda las coordenadas de acuerdo con el dashboard 06».
+  La etiqueta pasa a la posición y estilo del board 06
+  (`06-interactive-viewer.html:43`): centrada arriba del visor, `margin-top` 84 px
+  (84/640 del lienzo de diseño), texto plano `#9A9A9A` de 11 px sin caja de fondo
+  (antes: esquina superior derecha con chip `rgba(26,26,26,0.75)`). Formato del
+  board: `X 312  Y 245`.

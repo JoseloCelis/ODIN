@@ -107,20 +107,19 @@ class VisualizadorInteractivo(Gtk.Overlay):
         # Etiqueta de coordenadas del ratón (S7): overlay del Gtk.Overlay,
         # oculta por defecto.
         self.etiqueta_coordenadas = Gtk.Label()
-        self.etiqueta_coordenadas.set_halign(Gtk.Align.END)
+        # Posición y estilo del board 06 (`design/odin-desktop-dashboard/
+        # 06-interactive-viewer.html`): texto plano #9A9A9A de 11 px, sin caja,
+        # centrado arriba del visor a 84 px del borde superior (84/640 del
+        # lienzo de diseño).
+        self.etiqueta_coordenadas.set_halign(Gtk.Align.CENTER)
         self.etiqueta_coordenadas.set_valign(Gtk.Align.START)
-        self.etiqueta_coordenadas.set_margin_start(8)
-        self.etiqueta_coordenadas.set_margin_end(8)
-        self.etiqueta_coordenadas.set_margin_top(8)
-        self.etiqueta_coordenadas.set_margin_bottom(8)
+        self.etiqueta_coordenadas.set_margin_top(84)
         self.etiqueta_coordenadas.set_visible(False)
         proveedor_css = Gtk.CssProvider()
         proveedor_css.load_from_data(b'''
             label {
                 color: #9A9A9A;
-                background-color: rgba(26,26,26,0.75);
-                border-radius: 4px;
-                padding: 2px 6px;
+                font-size: 11px;
             }
         ''')
         self.etiqueta_coordenadas.get_style_context().add_provider(
