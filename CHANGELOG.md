@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/JoseloCelis/ODIN/compare/v0.16.0...v0.17.0) (2026-12-22)
+
+
+### Features
+
+* **visor:** visor en la pestaña «Original», ROI según modo y coordenadas del ratón ([#230](https://github.com/JoseloCelis/ODIN/issues/230)) ([8d7a078](https://github.com/JoseloCelis/ODIN/commit/8d7a0780cf70b9af9d480da82b4cdbc8965da774))
+
 ## [0.16.0](https://github.com/JoseloCelis/ODIN/compare/v0.15.0...v0.16.0) (2026-12-22)
 
 
