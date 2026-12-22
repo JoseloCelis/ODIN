@@ -21,7 +21,9 @@ from .models.pares_orillas import (
     intensidad_interior,
     picos_de_rho,
     seleccionar_trazo_por_intensidad,
+    seleccionar_trazos_por_intensidad,
     mejor_direccion_trazo,
+    mejor_direccion_trazos,
 )
 from .models import (
     NonMaxSup,
@@ -60,7 +62,10 @@ __all__ = [
     "emparejar_orillas",
     "asignar_puntos_a_orillas",
     "picos_de_rho",
+    "seleccionar_trazo_por_intensidad",
+    "seleccionar_trazos_por_intensidad",
     "mejor_direccion_trazo",
+    "mejor_direccion_trazos",
     "NonMaxSup",
     "LinearInterpolation",
     "DobleThreshold",
