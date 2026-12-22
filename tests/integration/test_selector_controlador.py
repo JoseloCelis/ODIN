@@ -482,16 +482,17 @@ def test_la_medicion_recibe_las_dos_orillas_y_la_imagen(monkeypatch):
     thetas = np.zeros(2)
     conteos = np.array([10, 10])
     semianchuras = np.array([50.0, 50.0])
-    mejor = (theta, rhos, thetas, conteos, semianchuras, (0, 1), 50.0)
-    # El controlador importa `mejor_direccion_trazo` del paquete en tiempo de
+    mejor = (theta, rhos, thetas, conteos, semianchuras, [(0, 1)], 50.0)
+    # El controlador importa `mejor_direccion_trazos` del paquete en tiempo de
     # llamada (`from ..Procesamiento import ...`); se parchea ese mismo módulo,
-    # derivado del módulo bajo prueba y no de un nombre fijo.
+    # derivado del módulo bajo prueba y no de un nombre fijo. Con multi-trazo
+    # (#237) la selección devuelve la lista de pares del trazo.
     import importlib
 
     paquete = main_controller.__name__.rsplit(".", 2)[0] + ".Procesamiento"
     monkeypatch.setattr(
         importlib.import_module(paquete),
-        "mejor_direccion_trazo",
+        "mejor_direccion_trazos",
         lambda *_a, **_k: mejor,
     )
 
@@ -1353,3 +1354,73 @@ def test_s3_al_abrir_imagen_nueva_se_limpia_el_recorte_anterior(monkeypatch):
     assert recorte.matriz.shape == (6, 6), (
         "sin arrastre la corrida no usó la imagen completa"
     )
+
+
+# ---------------------------------------------------------------------------
+# Multi-trazo (#237): el controlador mide y exporta todos los trazos
+# ---------------------------------------------------------------------------
+
+def _medicion_trazo(ancho: float, x_centro: float) -> MedicionTrazo:
+    return MedicionTrazo(
+        linea_a=np.array([x_centro - ancho / 2, 0.0, 1.0, 0.0]),
+        linea_b=np.array([x_centro + ancho / 2, 0.0, 1.0, 0.0]),
+        ancho=ancho,
+        definicion="rectas",
+        centro=np.array([x_centro, 0.0, 1.0, 0.0]),
+        puntos_a=np.array([[x_centro - ancho / 2, 1.0]]),
+        puntos_b=np.array([[x_centro + ancho / 2, 1.0]]),
+    )
+
+
+def test_multi_trazo_guarda_y_exporta_todos_los_trazos(monkeypatch, tmp_path):
+    """S1/S2/S4 (#237): dos pares medidos -> dos mediciones y dos filas."""
+    import importlib
+
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+    controlador.establecer_geometria(1)  # Recta
+
+    theta = 0.0
+    rhos = np.array([10.0, 30.0, 90.0, 125.0])
+    thetas = np.zeros(4)
+    conteos = np.array([10, 10, 10, 10])
+    semianchuras = np.array([50.0, 50.0, 50.0, 50.0])
+    multipar = (theta, rhos, thetas, conteos, semianchuras, [(0, 1), (2, 3)], 50.0)
+    paquete = main_controller.__name__.rsplit(".", 2)[0] + ".Procesamiento"
+    monkeypatch.setattr(
+        importlib.import_module(paquete),
+        "mejor_direccion_trazos",
+        lambda *_a, **_k: multipar,
+    )
+    monkeypatch.setattr(
+        main_controller,
+        "asignar_puntos_a_orillas",
+        lambda puntos, *_a, **_k: (
+            np.ones(puntos.shape[0], dtype=bool),
+            np.ones(puntos.shape[0], dtype=bool),
+        ),
+    )
+
+    def _medir(puntos, gx, gy, theta_p, *, rhos=None, **_k):
+        ancho = 20.0 if rhos == (10.0, 30.0) else 35.0
+        return _medicion_trazo(ancho, 20.0 if ancho == 20.0 else 107.5)
+
+    monkeypatch.setattr(main_controller, "medir_trazo", _medir)
+
+    controlador._tarea_pesada_computacional()
+
+    assert [m.ancho for m in controlador.ultimas_mediciones] == [20.0, 35.0]
+    assert controlador.ultima_medicion is controlador.ultimas_mediciones[0]
+    assert ventana.row_geometria.subtitle is not None
+    assert "20.00px" in ventana.row_geometria.subtitle
+    assert "35.00px" in ventana.row_geometria.subtitle
+    assert ventana.exitos == 1
+
+    destino = tmp_path / "multi.csv"
+    ok, mensaje = controlador.exportar_medicion(destino, "csv")
+    assert ok, mensaje
+    filas = destino.read_text(encoding="utf-8").splitlines()
+    assert len(filas) == 3
+    assert ",20.000," in filas[1]
+    assert ",35.000," in filas[2]

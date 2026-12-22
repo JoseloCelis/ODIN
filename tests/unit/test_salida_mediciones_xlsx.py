@@ -318,3 +318,20 @@ def test_nombre_sugerido_acepta_la_extension_xlsx():
 def test_nombre_sugerido_rechaza_una_extension_desconocida():
     with pytest.raises(ValueError):
         nombre_sugerido("circulos", "img150.bmp", "20261202T100000", extension="ods")
+
+
+def test_xlsx_de_lineas_con_lista_escribe_una_fila_por_trazo(tmp_path):
+    """S4 (#237): con N trazos el libro tiene una fila por trazo."""
+    destino = tmp_path / "lineas_multi.xlsx"
+    escribir_lineas_xlsx(
+        [trazo(ancho=20.0), trazo(ancho=35.0)],
+        procedencia_automatica(),
+        destino,
+    )
+
+    with _paquete(destino) as paquete:
+        fila2 = [valor for _, valor, _ in _fila(paquete, 2)]
+        fila3 = [valor for _, valor, _ in _fila(paquete, 3)]
+
+    assert fila2[4] == "20"
+    assert fila3[4] == "35"

@@ -263,3 +263,20 @@ def test_el_escritor_no_crea_directorios():
         escribir_circulos_csv(
             circulo(), procedencia_automatica(), Path("/tmp/odin_no_existe/x.csv")
         )
+
+
+def test_csv_de_lineas_con_lista_escribe_una_fila_por_trazo():
+    """S4 (#237): con N trazos el CSV tiene una fila de datos por trazo."""
+    destino = Path("/tmp/odin_lineas_multi.csv")
+
+    escribir_lineas_csv(
+        [trazo(ancho=20.0), trazo(ancho=35.0)],
+        procedencia_automatica(),
+        destino,
+    )
+
+    lineas = _texto(destino).split("\r\n")
+    assert len(lineas) == 3, "cabecera + dos trazos"
+    assert lineas[0] + "\r\n" == CABECERA_LINEAS
+    assert ",20.000," in lineas[1]
+    assert ",35.000," in lineas[2]

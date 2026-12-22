@@ -180,6 +180,15 @@ def _numero(valor: float | None) -> str:
 
 def _escribir(destino: Path | str, columnas: tuple[str, ...], valores: list[str]) -> None:
     """Escribe cabecera y una fila, sin crear directorios ni agregar líneas vacías."""
+    _escribir_filas(destino, columnas, [valores])
+
+
+def _escribir_filas(
+    destino: Path | str,
+    columnas: tuple[str, ...],
+    filas: list[list[str]],
+) -> None:
+    """Escribe cabecera y N filas (una por trazo), sin líneas vacías extra."""
     buffer = io.StringIO(newline="")
     escritor = csv.writer(
         buffer,
@@ -188,7 +197,8 @@ def _escribir(destino: Path | str, columnas: tuple[str, ...], valores: list[str]
         quoting=csv.QUOTE_MINIMAL,
     )
     escritor.writerow(columnas)
-    escritor.writerow(valores)
+    for valores in filas:
+        escritor.writerow(valores)
 
     texto = buffer.getvalue()
     if texto.endswith(FIN_DE_LINEA):
@@ -288,6 +298,17 @@ def _escribir_xlsx(
     celdas: list[object],
 ) -> None:
     """Escribe una hoja con cabecera y una fila, respetando el tipo de cada columna."""
+    _escribir_xlsx_filas(destino, hoja, columnas, tipos, [celdas])
+
+
+def _escribir_xlsx_filas(
+    destino: Path | str,
+    hoja: str,
+    columnas: tuple[str, ...],
+    tipos: tuple[str, ...],
+    filas: list[list[object]],
+) -> None:
+    """Escribe una hoja con cabecera y N filas, respetando el tipo de cada columna."""
     libro = _cargar_xlsxwriter().Workbook(str(destino))
     try:
         planilla = libro.add_worksheet(hoja)
@@ -295,23 +316,47 @@ def _escribir_xlsx(
 
         planilla.write_row(0, 0, list(columnas))
 
-        for columna, (tipo, celda) in enumerate(zip(tipos, celdas, strict=True)):
-            if tipo != "numero":
-                planilla.write_string(1, columna, str(celda))
-                continue
+        for numero_fila, celdas in enumerate(filas, start=1):
+            for columna, (tipo, celda) in enumerate(zip(tipos, celdas, strict=True)):
+                if tipo != "numero":
+                    planilla.write_string(numero_fila, columna, str(celda))
+                    continue
 
-            if celda is None:
-                planilla.write_blank(1, columna, None, formato)
-                continue
+                if celda is None:
+                    planilla.write_blank(numero_fila, columna, None, formato)
+                    continue
 
-            valor = float(celda)
-            # El libro guarda el mismo número que el CSV (tres decimales) y el
-            # formato lo muestra; así las dos salidas no dicen cosas distintas.
-            redondeado = round(valor, DECIMALES)
-            # Un residual de -1e-9 no debe llegar como cero negativo a la celda.
-            planilla.write_number(1, columna, 0.0 if redondeado == 0.0 else redondeado, formato)
+                valor = float(celda)
+                # El libro guarda el mismo número que el CSV (tres decimales) y el
+                # formato lo muestra; así las dos salidas no dicen cosas distintas.
+                redondeado = round(valor, DECIMALES)
+                # Un residual de -1e-9 no debe llegar como cero negativo a la celda.
+                planilla.write_number(
+                    numero_fila, columna, 0.0 if redondeado == 0.0 else redondeado, formato
+                )
     finally:
         libro.close()
+
+
+def _normalizar_trazos(
+    medicion: MedicionTrazo | list[MedicionTrazo],
+) -> list[MedicionTrazo]:
+    """Acepta un `MedicionTrazo` o una lista de ellos y devuelve siempre lista."""
+    if isinstance(medicion, MedicionTrazo):
+        return [medicion]
+    if isinstance(medicion, (list, tuple)):
+        trazos = list(medicion)
+        for trazo in trazos:
+            if not isinstance(trazo, MedicionTrazo):
+                raise TypeError(
+                    "salida_mediciones:: se esperaba MedicionTrazo o una lista "
+                    f"de MedicionTrazo; recibido {type(trazo).__name__}"
+                )
+        return trazos
+    raise TypeError(
+        "salida_mediciones:: se esperaba MedicionTrazo o una lista de "
+        f"MedicionTrazo; recibido {type(medicion).__name__}"
+    )
 
 
 
@@ -363,49 +408,44 @@ def escribir_circulos_xlsx(
 
 
 def escribir_lineas_xlsx(
-    medicion: MedicionTrazo,
+    medicion: MedicionTrazo | list[MedicionTrazo],
     procedencia: Procedencia,
     destino: Path | str,
 ) -> None:
-    """Escribe la medición de un trazo como libro de Excel de una hoja.
+    """Escribe uno o varios trazos como libro de Excel: una fila por trazo.
 
     Raises:
-        TypeError: si la medición no es de un trazo.
+        TypeError: si la medición no es de un trazo (ni lista de trazos).
         RuntimeError: si `xlsxwriter` no está instalado.
     """
-    if not isinstance(medicion, MedicionTrazo):
-        raise TypeError(
-            "escribir_lineas_xlsx:: se esperaba MedicionTrazo; recibido "
-            f"{type(medicion).__name__}"
-        )
-
-    _escribir_xlsx(
+    trazos = _normalizar_trazos(medicion)
+    _escribir_xlsx_filas(
         destino,
         "lineas",
         COLUMNAS_LINEAS,
         TIPOS_LINEAS,
-        _celdas_lineas(medicion, procedencia),
+        [_celdas_lineas(trazo, procedencia) for trazo in trazos],
     )
 
 
 def escribir_lineas_csv(
-    medicion: MedicionTrazo,
+    medicion: MedicionTrazo | list[MedicionTrazo],
     procedencia: Procedencia,
     destino: Path | str,
 ) -> None:
-    """Escribe la medición de un trazo, con los cosenos directores de cada orilla.
+    """Escribe uno o varios trazos, con los cosenos directores de cada orilla.
+
+    Con una lista escribe una fila de datos por trazo; con un único trazo el
+    archivo es byte a byte el de siempre.
 
     Raises:
-        TypeError: si la medición no es de un trazo.
+        TypeError: si la medición no es de un trazo (ni lista de trazos).
     """
-    if not isinstance(medicion, MedicionTrazo):
-        raise TypeError(
-            "escribir_lineas_csv:: se esperaba MedicionTrazo; recibido "
-            f"{type(medicion).__name__}"
-        )
-
-    valores = _a_texto(_celdas_lineas(medicion, procedencia))
-    _escribir(destino, COLUMNAS_LINEAS, valores)
+    trazos = _normalizar_trazos(medicion)
+    filas = [
+        _a_texto(_celdas_lineas(trazo, procedencia)) for trazo in trazos
+    ]
+    _escribir_filas(destino, COLUMNAS_LINEAS, filas)
 
 
 def nombre_sugerido(geometria: str, imagen: str, marca: str, extension: str = "csv") -> str:

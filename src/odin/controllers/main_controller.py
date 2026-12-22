@@ -153,6 +153,7 @@ class OdinController:
     # de fijarlo en `__init__`: `_tarea_pesada_computacional` lo consulta al
     # arrancar y los dobles de test construyen el controlador sin `__init__`.
     ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
+    ultimas_mediciones: list[MedicionCirculo | MedicionTrazo] = []
     ultima_procedencia: Procedencia | None = None
 
     def __init__(self, bootstrap_result: BootstrapResult, logger: Any, main_window: OdinMainWindow) -> None:
@@ -186,6 +187,9 @@ class OdinController:
         self.geometria_seleccionada: Geometria | None = None
         # Última medición realizada (T4-T5): para el export desde la UI.
         self.ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
+        # Todas las mediciones de la última corrida (#237): con la rama recta
+        # puede haber N trazos; el círculo deja una sola pieza.
+        self.ultimas_mediciones: list[MedicionCirculo | MedicionTrazo] = []
         self.ultima_procedencia: Procedencia | None = None
         # Recorte de la última corrida: la matriz procesada y su marco (#137).
         self.recorte_actual: Recorte | None = None
@@ -495,6 +499,26 @@ class OdinController:
         )
         return False
 
+    def _mostrar_trazos_resultado(self, mediciones: list[MedicionTrazo]) -> bool:
+        """Subtitulo con todos los trazos de la corrida (#237), vía GLib.idle_add."""
+        if len(mediciones) == 1:
+            return self._mostrar_trazo_resultado(
+                mediciones[0].ancho, mediciones[0].centro
+            )
+        partes = []
+        for medicion in mediciones:
+            rho_centro = (
+                medicion.centro[0] * medicion.centro[3]
+                - medicion.centro[1] * medicion.centro[2]
+            )
+            partes.append(
+                f"ancho {medicion.ancho:.2f}px rho {rho_centro:.1f}px"
+            )
+        self.main_window.row_geometria.set_subtitle(
+            f"trazos: {len(mediciones)}; " + "; ".join(partes)
+        )
+        return False
+
     def _reportar_fallo(self, plan: PlanGeometria, motivo: str) -> None:
         """Detiene el pipeline mostrando el motivo y la evidencia (criterio 3)."""
         # S3: el motivo del fallo queda en la bitácora aunque el diálogo se
@@ -697,15 +721,13 @@ class OdinController:
         theta_para_medir = theta
         # Sin par de orillas no hay perfil que medir: `medir_trazo` se queda con
         # su separación por gradiente.
-        rhos_para_medir: tuple[float, float] | None = None
-
-        from ..Procesamiento import mejor_direccion_trazo
+        from ..Procesamiento import mejor_direccion_trazos
 
         # La dirección del trazo no siempre es la estructura dominante del Hough:
         # en Imag0000.bmp los bordes horizontales de la escena superan en masa a
         # las orillas verticales del trazo. Se prueban las direcciones candidatas
-        # por masa y gana la cuyo par de trazo tiene mayor contraste contra el
-        # fondo; si ninguna da contraste, se conserva la primera con pares.
+        # por masa y gana la cuyo trazo tiene mayor contraste contra el fondo; de
+        # esa dirección se conservan todos los pares (uno por trazo, #237).
         elegido: tuple | None = None
         with cronometro.etapa("⑪ Perfil de orillas"):
             for _, theta_d, _, _, _ in direcciones:
@@ -715,70 +737,90 @@ class OdinController:
                 thetas_picos = np.full(rhos_picos.shape, theta_d)
                 pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
                 if pares and elegido is None:
-                    elegido = (theta_d, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares[0])
+                    elegido = (theta_d, rhos_picos, thetas_picos, conteos_picos, semianchuras, [pares[0]])
 
         with cronometro.etapa("⑪ Selección de trazo por contraste"):
-            mejor = mejor_direccion_trazo(
+            mejor = mejor_direccion_trazos(
                 self.current_image, puntos_refinados, direcciones
             )
         if mejor is not None:
-            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par, _contraste = mejor
-            elegido = (theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par)
+            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares_elegidos, _contraste = mejor
+            elegido = (theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares_elegidos)
 
-        par: tuple[int, int] | None = None
+        pares_medir: list[tuple[int, int]] = []
         if elegido is not None:
-            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, par = elegido
+            theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares_sel = elegido
+            pares_medir = list(pares_sel) if isinstance(pares_sel, list) else [pares_sel]
             theta_para_medir = theta
 
-        if par is not None:
+        # Un trazo por par: cada par tiene sus propias orillas y su propio perfil.
+        mediciones: list[MedicionTrazo] = []
+        if pares_medir:
             with cronometro.etapa("⑪ Asignación de puntos a orillas"):
-                mascara_a, mascara_b = asignar_puntos_a_orillas(
-                    puntos_refinados, rhos_picos, thetas_picos, par, semianchuras
+                conjuntos: list[tuple[tuple[int, int], np.ndarray]] = []
+                for par in pares_medir:
+                    mascara_a, mascara_b = asignar_puntos_a_orillas(
+                        puntos_refinados, rhos_picos, thetas_picos, par, semianchuras
+                    )
+                    # Ambas orillas del mismo trazo alimentan la medición.
+                    # `medir_trazo` recibe los dos rhos: separa por orilla más
+                    # cercana y mide el ancho sobre el perfil a media altura del
+                    # contraste local (#208).
+                    mascara_par = mascara_a | mascara_b
+                    if np.count_nonzero(mascara_par) >= 2:
+                        conjuntos.append((par, mascara_par))
+            with cronometro.etapa("⑪ Medición del trazo"):
+                for par, mascara_par in conjuntos:
+                    rhos_par = tuple(sorted((
+                        float(rhos_picos[par[0]]),
+                        float(rhos_picos[par[1]]),
+                    )))
+                    medicion = medir_trazo(
+                        puntos_refinados[mascara_par],
+                        gx[mascara_par],
+                        gy[mascara_par],
+                        theta,
+                        rhos=rhos_par,
+                        imagen=self.current_image,
+                    )
+                    if medicion is not None:
+                        mediciones.append(medicion)
+        else:
+            with cronometro.etapa("⑪ Medición del trazo"):
+                medicion = medir_trazo(
+                    puntos_para_medir,
+                    gx_para_medir,
+                    gy_para_medir,
+                    theta_para_medir,
+                    rhos=None,
+                    imagen=None,
                 )
-            # Ambas orillas del mismo trazo alimentan la medición. `medir_trazo`
-            # recibe los dos rhos: separa por orilla más cercana (el signo del
-            # gradiente mezclaba las dos en una franja ancha) y mide el ancho
-            # sobre el perfil a media altura del contraste local (#208).
-            mascara_par = mascara_a | mascara_b
-            if np.count_nonzero(mascara_par) >= 2:
-                puntos_para_medir = puntos_refinados[mascara_par]
-                gx_para_medir = gx[mascara_par]
-                gy_para_medir = gy[mascara_par]
-                theta_para_medir = theta
-                rhos_para_medir = (
-                    float(rhos_picos[par[0]]),
-                    float(rhos_picos[par[1]]),
-                )
-                rhos_para_medir = tuple(sorted(rhos_para_medir))
+                if medicion is not None:
+                    mediciones.append(medicion)
 
-        with cronometro.etapa("⑪ Medición del trazo"):
-            medicion = medir_trazo(
-                puntos_para_medir,
-                gx_para_medir,
-                gy_para_medir,
-                theta_para_medir,
-                rhos=rhos_para_medir,
-                # Sin orillas conocidas no hay perfil que medir: la imagen sólo
-                # acompaña a `rhos`.
-                imagen=self.current_image if rhos_para_medir is not None else None,
-            )
-
-        if medicion is not None:
+        if mediciones:
             # En el marco de la imagen completa, como el círculo (S4): el
             # subtítulo del resultado y el archivo exportado dicen lo mismo.
-            medicion = self._trasladar_trazo_a_imagen_completa(medicion)
-            # Mostrar ancho y centro del trazo
-            registro.info(
-                "Trazo: ancho %.2f px; centro rho %.1f px theta %.3f rad",
-                medicion.ancho,
-                medicion.centro[0] * medicion.centro[3]
-                - medicion.centro[1] * medicion.centro[2],
-                float(np.arctan2(-medicion.centro[2], medicion.centro[3])),
-            )
-            GLib.idle_add(
-                self._mostrar_trazo_resultado, medicion.ancho, medicion.centro
-            )
-            self._guardar_medicion(medicion, plan)
+            mediciones = [
+                self._trasladar_trazo_a_imagen_completa(m) for m in mediciones
+            ]
+            for medicion in mediciones:
+                registro.info(
+                    "Trazo: ancho %.2f px; centro rho %.1f px theta %.3f rad",
+                    medicion.ancho,
+                    medicion.centro[0] * medicion.centro[3]
+                    - medicion.centro[1] * medicion.centro[2],
+                    float(np.arctan2(-medicion.centro[2], medicion.centro[3])),
+                )
+            if len(mediciones) == 1:
+                GLib.idle_add(
+                    self._mostrar_trazo_resultado,
+                    mediciones[0].ancho,
+                    mediciones[0].centro,
+                )
+            else:
+                GLib.idle_add(self._mostrar_trazos_resultado, mediciones)
+            self._guardar_medicion(mediciones, plan)
             return True
 
         # Fallback: ajuste de una sola recta
@@ -880,21 +922,27 @@ class OdinController:
         (AGENTS.md §6.3).
         """
         self.ultima_medicion = None
+        self.ultimas_mediciones = []
         self.ultima_procedencia = None
 
     def _guardar_medicion(
         self,
-        medicion: MedicionCirculo | MedicionTrazo,
+        medicion: MedicionCirculo | MedicionTrazo | list[MedicionTrazo],
         plan: PlanGeometria,
     ) -> None:
-        """Guarda la medición tipada con su procedencia para el export (T5).
+        """Guarda la medición (o las N mediciones) tipada con su procedencia (T5/#237).
 
         La geometría ya está decidida en `plan` (S9): se registra esa
         procedencia, sin volver a clasificar al exportar. La sensibilidad del
         ítem se despacha al hilo principal con `GLib.idle_add` porque este
         código corre en el hilo de fondo (§6.3).
         """
-        self.ultima_medicion = medicion
+        if isinstance(medicion, list):
+            mediciones: list[MedicionCirculo | MedicionTrazo] = list(medicion)
+        else:
+            mediciones = [medicion]
+        self.ultimas_mediciones = mediciones
+        self.ultima_medicion = mediciones[0] if mediciones else None
         self.ultima_procedencia = Procedencia(
             imagen=Path(self.ruta_imagen).name,
             fecha_hora=datetime.now().isoformat(timespec="seconds"),
@@ -903,14 +951,15 @@ class OdinController:
         )
         # S3: la bitácora registra qué se guardó, con el tipo de medición y
         # sus valores clave (radio del círculo o ancho del trazo).
-        if isinstance(medicion, MedicionCirculo):
-            detalle_medicion = (
-                f"círculo; radio {medicion.radio_ajustado:.2f} px; "
-                f"cobertura {medicion.cobertura:.1%}"
-            )
-        else:
-            detalle_medicion = f"trazo; ancho {medicion.ancho:.2f} px"
-        registro.info("Medición guardada: %s", detalle_medicion)
+        for pieza in mediciones:
+            if isinstance(pieza, MedicionCirculo):
+                detalle_medicion = (
+                    f"círculo; radio {pieza.radio_ajustado:.2f} px; "
+                    f"cobertura {pieza.cobertura:.1%}"
+                )
+            else:
+                detalle_medicion = f"trazo; ancho {pieza.ancho:.2f} px"
+            registro.info("Medición guardada: %s", detalle_medicion)
         # S1: con medición guardada el aviso de corrida sin medir ya no
         # corresponde; se oculta por el hilo principal (§6.3).
         if hasattr(self.main_window, "ocultar_aviso_sin_medicion"):
@@ -963,6 +1012,9 @@ class OdinController:
         if extension not in ("csv", "xlsx"):
             return False, f"Extensión no soportada: {extension}"
 
+        # La lista canónica (#237) cubre tanto círculo (una pieza) como N trazos;
+        # los dobles que sólo fijan `ultima_medicion` siguen funcionando.
+        piezas = self.ultimas_mediciones or [self.ultima_medicion]
         try:
             if isinstance(self.ultima_medicion, MedicionCirculo):
                 if extension == "csv":
@@ -973,14 +1025,14 @@ class OdinController:
                     escribir_circulos_xlsx(
                         self.ultima_medicion, self.ultima_procedencia, destino
                     )
-            elif isinstance(self.ultima_medicion, MedicionTrazo):
+            elif all(isinstance(pieza, MedicionTrazo) for pieza in piezas):
                 if extension == "csv":
                     escribir_lineas_csv(
-                        self.ultima_medicion, self.ultima_procedencia, destino
+                        piezas, self.ultima_procedencia, destino
                     )
                 else:
                     escribir_lineas_xlsx(
-                        self.ultima_medicion, self.ultima_procedencia, destino
+                        piezas, self.ultima_procedencia, destino
                     )
             else:
                 return False, f"Tipo de medición desconocido: {type(self.ultima_medicion).__name__}"
