@@ -81,3 +81,10 @@ verificador `mxu0zmmc`.
   la caja de estado de 158 px en color de aviso; el `Adw.Banner` se elimina. Issue nuevo
   colgado de la épica #140; T1–T4 de esta spec quedan superseded en su superficie
   (banner → caja de estado) pero intactos en su intención (S1) y logging (S3).
+- L8 (usuario, 2026-12-22): «Dale con 231». Implementado: se elimina el `Adw.Banner`
+  y su contenedor (`cuerpo`); el aviso se muestra como tercer hijo de `box_estado`
+  (`lbl_aviso`), sólo texto `#F59E0B` con ajuste de línea, oculto por defecto,
+  idempotente e intacto en su contrato con el controlador
+  (`mostrar_aviso_sin_medicion` / `ocultar_aviso_sin_medicion`). Sin botón ni
+  `_ir_a_selector_geometria`. `box_estado` queda expuesto como `self.box_estado`
+  para la prueba. Suite: **839 passed, 1 xfailed**.

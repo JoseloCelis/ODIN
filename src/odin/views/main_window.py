@@ -188,32 +188,17 @@ class OdinMainWindow(Adw.ApplicationWindow):
         reset_button = Gtk.Button.new_with_label("Volver a Original")
         header_bar.pack_end(reset_button)
 
-        # --- AVISO DE CORRIDA SIN MEDICIÓN (S1, S2) ---
-        # Banner no modal: explica por qué la corrida terminó sin medir y
-        # ofrece la acción hacia el selector «Geometría». Se monta en el
-        # cuerpo (más abajo), antes que el split, para que sea visible sin
-        # importar la pestaña activa del ViewStack.
-        self.aviso_sin_medicion = Adw.Banner.new(TITULO_AVISO_SIN_MEDICION)
-        self.aviso_sin_medicion.set_button_label("Ir a Geometría")
-        self.aviso_sin_medicion.set_revealed(False)
-        self.aviso_sin_medicion.connect(
-            "button-clicked", self._ir_a_selector_geometria
-        )
-
         # --- CUERPO PRINCIPAL (Panel Dividido) ---
         split_view = Adw.NavigationSplitView.new()
         split_view.set_min_sidebar_width(340)
         split_view.set_max_sidebar_width(380)
-        # El split vive dentro de un Gtk.Box (cuerpo, para el banner): sin
-        # expandir, el Box le asigna su altura natural y, sin imagen cargada,
-        # todo el contenido queda colapsado arriba con espacio vacío abajo.
+        # Sin expandir, el split recibe su altura natural y, sin imagen
+        # cargada, todo el contenido queda colapsado arriba con espacio vacío
+        # abajo. El aviso de corrida sin medición ya no vive aquí: va en la
+        # línea de estado (board 02, issue #231).
         split_view.set_vexpand(True)
         self.split_view = split_view
-
-        cuerpo = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        cuerpo.append(self.aviso_sin_medicion)
-        cuerpo.append(split_view)
-        toolbar_view.set_content(cuerpo)
+        toolbar_view.set_content(split_view)
 
         # --- BARRA LATERAL DE CONTROLES ---
         vbox_sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -538,9 +523,32 @@ class OdinMainWindow(Adw.ApplicationWindow):
         box_estado.get_style_context().add_provider(
             box_estado_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
+        # Aviso para el usuario (issue #231, board 02): todo mensaje va en la
+        # caja de estado, sólo texto en color de aviso (#F59E0B), sin banner ni
+        # botón. Arranca oculto.
+        self.lbl_aviso = Gtk.Label()
+        self.lbl_aviso.set_xalign(0.0)
+        self.lbl_aviso.set_wrap(True)
+        self.lbl_aviso.set_margin_start(16)
+        self.lbl_aviso.set_margin_end(16)
+        self.lbl_aviso.set_margin_bottom(8)
+        self.lbl_aviso.set_visible(False)
+        aviso_css = b'''
+            label {
+                color: #F59E0B;
+            }
+        '''
+        aviso_provider = Gtk.CssProvider()
+        aviso_provider.load_from_data(aviso_css)
+        self.lbl_aviso.get_style_context().add_provider(
+            aviso_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+
         box_estado.set_size_request(-1, 158)
         box_estado.append(self.lbl_estado_salida)
         box_estado.append(self.lbl_metricas)
+        box_estado.append(self.lbl_aviso)
+        self.box_estado = box_estado
 
         main_box.append(box_estado)
 
@@ -771,12 +779,12 @@ class OdinMainWindow(Adw.ApplicationWindow):
         Returns:
             bool: `False`, para que el callback de `idle_add` se retire.
         """
-        self.aviso_sin_medicion.set_title(
+        self.lbl_aviso.set_text(
             f"{TITULO_AVISO_SIN_MEDICION}: {detalle}"
             if detalle
             else TITULO_AVISO_SIN_MEDICION
         )
-        self.aviso_sin_medicion.set_revealed(True)
+        self.lbl_aviso.set_visible(True)
         return False
 
     def ocultar_aviso_sin_medicion(self) -> bool:
@@ -789,19 +797,8 @@ class OdinMainWindow(Adw.ApplicationWindow):
         Returns:
             bool: `False`, para que el callback de `idle_add` se retire.
         """
-        self.aviso_sin_medicion.set_revealed(False)
+        self.lbl_aviso.set_visible(False)
         return False
-
-    def _ir_a_selector_geometria(self, _banner: Adw.Banner) -> None:
-        """Acción del botón del aviso: lleva el foco al selector «Geometría» (S1).
-
-        `grab_focus` es el mecanismo verificado en GTK4.22 / libadwaita 1.9:
-        mueve el foco de la ventana a la fila del selector. En modo angosto el
-        split sólo muestra una página, así que antes se revela la barra
-        lateral con `set_show_content(False)`.
-        """
-        self.split_view.set_show_content(False)
-        self.row_geometria.grab_focus()
 
     # Qué resultado del pipeline se publica en qué pestaña. El mapeo es
     # conocimiento de la vista: el controlador solo nombra las salidas del
