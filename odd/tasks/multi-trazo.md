@@ -30,3 +30,4 @@ por corrida), y publicar/pintar/exportar una medición por trazo.
 - **L4** — Suite completa 846 passed, 1 xfailed tras T1/T2 (2026-12-22).
 - **L5** — Suite completa 854 passed, 1 xfailed tras T3 (2026-12-22).
 - **L6** — Verificación funcional headless en `600mm_Imag0000.bmp` (rama recta, multi-trazo): 2 pares de la dirección ganadora (θ=0.000 rad, contraste 78.05); trazos medidos: ancho **58.24 px** (centro rho 305.5, 549 puntos) y **58.38 px** (centro rho 461.6, 643 puntos), ambos por perfil. Antes solo se medía uno (58.38 px).
+- **L7** — Push `github/feat/multi-trazo` y **PR #238** contra `main` (2026-12-22).
