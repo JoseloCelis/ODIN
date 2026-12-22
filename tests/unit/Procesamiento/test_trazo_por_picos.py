@@ -217,3 +217,123 @@ def test_s9_sin_pares_no_hay_trazo() -> None:
     )
 
     assert par is None
+
+
+# ---------------------------------------------------------------------------
+# Multi-trazo (#237): medir todos los trazos de la imagen completa
+# ---------------------------------------------------------------------------
+
+
+def _escena_dos_franjas_oscuras() -> tuple[np.ndarray, np.ndarray]:
+    """Dos franjas oscuras verticales de anchos distintos sobre fondo claro.
+
+    La escena es grande (200×300) para que ninguna orilla caiga en el margen de
+    borde del sensor (`MARGEN_BORDE_PX` = 30) y `max_separacion` admita ambos
+    anchos.
+    """
+    imagen = np.full((200, 300), FONDO_CLARO, dtype=float)
+    imagen[:, 40:60] = FONDO_OSCURO
+    imagen[:, 90:125] = FONDO_OSCURO
+    puntos = np.vstack(
+        [_puntos_de_franja(40, 60, 30), _puntos_de_franja(90, 125, 30)]
+    )
+    return imagen, puntos
+
+
+def test_multi_trazo_mide_ambos_trazos_de_la_escena() -> None:
+    """S1/S5: con dos trazos, se miden los dos anchos y los dos centros."""
+    from src.odin.Procesamiento import seleccionar_trazos_por_intensidad
+
+    imagen, puntos = _escena_dos_franjas_oscuras()
+    rhos, conteos, semianchuras = picos_de_rho(puntos, 0.0)
+    thetas = np.zeros(rhos.shape, dtype=float)
+    pares = emparejar_orillas(rhos, thetas, conteos, todas=True, max_separacion=100.0)
+
+    elegidos = seleccionar_trazos_por_intensidad(
+        imagen, puntos, rhos, thetas, pares, conteos, semianchuras
+    )
+
+    assert [_rhos_del_par(rhos, p) for p in elegidos] == [(40.0, 60.0), (90.0, 125.0)]
+    anchos = []
+    centros = []
+    # Gradiente +x: -1 en la orilla izquierda y +1 en la derecha.
+    gx = np.concatenate([
+        np.full(30, -1.0), np.full(30, 1.0),
+        np.full(30, -1.0), np.full(30, 1.0),
+    ])
+    gy = np.zeros(puntos.shape[0], dtype=float)
+    for par in elegidos:
+        mascara = np.zeros(puntos.shape[0], dtype=bool)
+        for m in asignar_puntos_a_orillas(puntos, rhos, thetas, par, semianchuras):
+            mascara |= m
+        medicion = medir_trazo(puntos[mascara], gx[mascara], gy[mascara], 0.0)
+        assert medicion is not None
+        anchos.append(medicion.ancho)
+        centros.append(_rho_medio(medicion))
+    assert abs(anchos[0] - 20.0) <= TOLERANCIA_PX
+    assert abs(anchos[1] - 35.0) <= TOLERANCIA_PX
+    assert abs(centros[0] - 50.0) <= TOLERANCIA_PX
+    assert abs(centros[1] - 107.5) <= TOLERANCIA_PX
+
+
+def test_multi_trazo_no_duplica_trazos_solapados() -> None:
+    """S7: los pares que comparten orilla o se solapan no duplican el trazo."""
+    from src.odin.Procesamiento import seleccionar_trazos_por_intensidad
+
+    imagen, puntos = _escena_dos_franjas_oscuras()
+    rhos, conteos, semianchuras = picos_de_rho(puntos, 0.0)
+    thetas = np.zeros(rhos.shape, dtype=float)
+    pares = emparejar_orillas(rhos, thetas, conteos, todas=True, max_separacion=100.0)
+    assert len(pares) > 2, "el sintético debe ofrecer pares solapados además de los verdaderos"
+
+    elegidos = seleccionar_trazos_por_intensidad(
+        imagen, puntos, rhos, thetas, pares, conteos, semianchuras
+    )
+
+    assert len(elegidos) == 2
+    intervalos = sorted(
+        (float(min(rhos[a], rhos[b])), float(max(rhos[a], rhos[b])))
+        for a, b in elegidos
+    )
+    assert intervalos[0][1] < intervalos[1][0], "los trazos elegidos no deben solaparse"
+    assert len({p for par in elegidos for p in par}) == 4
+
+
+def test_multi_trazo_con_un_solo_trazo_conserva_la_medicion_unica() -> None:
+    """S2/S5: con un solo trazo, la lista coincide con la selección de siempre."""
+    from src.odin.Procesamiento import seleccionar_trazo_por_intensidad, seleccionar_trazos_por_intensidad
+
+    imagen = _imagen_con_franjas(FONDO_CLARO, [(40, 60, FONDO_OSCURO)])
+    puntos = _puntos_de_franja(40, 60, 30)
+    rhos, conteos, semianchuras = picos_de_rho(puntos, 0.0)
+    thetas = np.zeros(rhos.shape, dtype=float)
+    pares = emparejar_orillas(rhos, thetas, conteos, todas=True)
+
+    unico = seleccionar_trazo_por_intensidad(
+        imagen, puntos, rhos, thetas, pares, conteos, semianchuras
+    )
+    elegidos = seleccionar_trazos_por_intensidad(
+        imagen, puntos, rhos, thetas, pares, conteos, semianchuras
+    )
+
+    assert unico is not None
+    assert elegidos == [unico]
+
+
+def test_multi_trazo_mejor_direccion_devuelve_todos_los_trazos() -> None:
+    """S1: la dirección ganadora devuelve la lista de trazos, no uno solo."""
+    from src.odin.Procesamiento import mejor_direccion_trazos
+
+    imagen, puntos = _escena_dos_franjas_oscuras()
+    direcciones = [(0.0, 0.0, 60, 60, 0.0)]
+
+    resultado = mejor_direccion_trazos(imagen, puntos, direcciones)
+
+    assert resultado is not None
+    pares = resultado[5]
+    assert len(pares) == 2
+    assert [_rhos_del_par(resultado[1], p) for p in pares] == [
+        (40.0, 60.0),
+        (90.0, 125.0),
+    ]
+    assert abs(resultado[-1] - abs(float(FONDO_OSCURO) - FONDO_CLARO)) <= 20.0

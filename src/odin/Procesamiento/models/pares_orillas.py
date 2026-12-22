@@ -517,6 +517,51 @@ def _interior_por_grupos(
     return float(np.median(muestras))
 
 
+def _desviaciones_de_pares(
+    imagen: np.ndarray,
+    puntos: np.ndarray,
+    rhos: np.ndarray,
+    thetas: np.ndarray,
+    candidatos: list[tuple[int, int]],
+    semianchuras: np.ndarray | None,
+) -> np.ndarray:
+    """Contraste de cada par candidato respecto de la mediana de la escena.
+
+    Calcula una sola vez la matriz de distancias `(N, K)` y los grupos de puntos
+    por orilla, y evalúa todos los pares sobre ella (costo dominante compartido
+    entre la selección de un trazo y la de varios). Devuelve `nan` en los pares
+    que tocan el borde del sensor.
+    """
+    mediana_escena = float(np.median(np.asarray(imagen, dtype=float)))
+    alto, ancho = np.asarray(imagen).shape
+    distancias = distancias_perpendiculares(puntos, rhos, thetas)
+    mas_cercana = np.argmin(distancias, axis=1)
+    orden = np.argsort(mas_cercana, kind="stable")
+    mas_cercana_ord = mas_cercana[orden]
+    k = rhos.size
+    inicios = np.searchsorted(mas_cercana_ord, np.arange(k))
+    finales = np.searchsorted(mas_cercana_ord, np.arange(k), side="right")
+    grupos = [orden[inicios[c]:finales[c]] for c in range(k)]
+
+    desviaciones = np.empty(len(candidatos), dtype=float)
+    for indice, par in enumerate(candidatos):
+        theta_par = 0.5 * (float(thetas[par[0]]) + float(thetas[par[1]]))
+        rho_min, rho_max = _rango_rho_imagen(theta_par, alto, ancho)
+        toca_borde = (
+            float(rhos[par[0]]) < rho_min + MARGEN_BORDE_PX
+            or float(rhos[par[1]]) > rho_max - MARGEN_BORDE_PX
+        )
+        if toca_borde:
+            desviaciones[indice] = np.nan  # marco del sensor, no trazo
+            continue
+        interior = _interior_por_grupos(
+            np.asarray(imagen, dtype=float), puntos, rhos, thetas, par,
+            semianchuras, distancias, grupos,
+        )
+        desviaciones[indice] = interior - mediana_escena
+    return desviaciones
+
+
 def seleccionar_trazo_por_intensidad(
     imagen: np.ndarray,
     puntos: np.ndarray,
@@ -570,39 +615,13 @@ def seleccionar_trazo_por_intensidad(
     if not candidatos:
         return None
 
-    mediana_escena = float(np.median(np.asarray(imagen, dtype=float)))
-    alto, ancho = np.asarray(imagen).shape
-
     # La matriz de distancias (N, K) y el argmin por punto son el costo
-    # dominante: calcularlos una vez para todos los pares en vez de una vez por
-    # par (antes: 270 pares × 10,5 M celdas en Imag0000.bmp = 469 s; ahora: un
-    # solo cálculo). Los grupos por candidata bajan además el costo por par de
-    # O(N) a O(puntos del par).
-    distancias = distancias_perpendiculares(puntos, rhos, thetas)
-    mas_cercana = np.argmin(distancias, axis=1)
-    orden = np.argsort(mas_cercana, kind="stable")
-    mas_cercana_ord = mas_cercana[orden]
-    k = rhos.size
-    inicios = np.searchsorted(mas_cercana_ord, np.arange(k))
-    finales = np.searchsorted(mas_cercana_ord, np.arange(k), side="right")
-    grupos = [orden[inicios[c]:finales[c]] for c in range(k)]
-
-    desviaciones = np.empty(len(candidatos), dtype=float)
-    for indice, par in enumerate(candidatos):
-        theta_par = 0.5 * (float(thetas[par[0]]) + float(thetas[par[1]]))
-        rho_min, rho_max = _rango_rho_imagen(theta_par, alto, ancho)
-        toca_borde = (
-            float(rhos[par[0]]) < rho_min + MARGEN_BORDE_PX
-            or float(rhos[par[1]]) > rho_max - MARGEN_BORDE_PX
-        )
-        if toca_borde:
-            desviaciones[indice] = np.nan  # marco del sensor, no trazo
-            continue
-        interior = _interior_por_grupos(
-            np.asarray(imagen, dtype=float), puntos, rhos, thetas, par,
-            semianchuras, distancias, grupos,
-        )
-        desviaciones[indice] = interior - mediana_escena
+    # dominante: se calculan una vez para todos los pares (antes: 270 pares ×
+    # 10,5 M celdas en Imag0000.bmp = 469 s; ahora: un solo cálculo). Los grupos
+    # por candidata bajan además el costo por par de O(N) a O(puntos del par).
+    desviaciones = _desviaciones_de_pares(
+        imagen, puntos, rhos, thetas, candidatos, semianchuras
+    )
 
     medibles = np.isfinite(desviaciones)
     if not np.any(medibles):
@@ -626,6 +645,89 @@ def seleccionar_trazo_por_intensidad(
 
     elegido = min(np.flatnonzero(fuertes).tolist(), key=clave)
     return candidatos[int(elegido)]
+
+
+def seleccionar_trazos_por_intensidad(
+    imagen: np.ndarray,
+    puntos: np.ndarray,
+    rhos: np.ndarray,
+    thetas: np.ndarray,
+    pares: list[tuple[int, int]],
+    conteos: np.ndarray | None = None,
+    semianchuras: np.ndarray | None = None,
+) -> list[tuple[int, int]]:
+    """Elige todos los pares de orillas que corresponden a trazos distintos (S1/S7).
+
+    Usa el mismo contraste contra el fondo que `seleccionar_trazo_por_intensidad`:
+    la familia ganadora fija la polaridad y el umbral relativo `MARGEN_CONTRASTE`.
+    Dentro de esa familia se recorren los pares por la misma clave que la
+    selección única (más angosto primero, luego más evidencia) y se acepta cada
+    par sólo si su intervalo de rho no se solapa con ninguno ya aceptado, de modo
+    que un mismo trazo no aparezca dos veces por pares anidados o compartidos.
+
+    Retorna:
+        list[tuple[int, int]]: Un par por trazo, ordenados por rho creciente.
+        Lista vacía si no hay pares o si ninguna franja se aparta del fondo.
+    """
+    rhos = _como_array(rhos, "rhos")
+    thetas = _como_array(thetas, "thetas")
+    if rhos.shape != thetas.shape:
+        raise ValueError("pares_orillas:: rhos y thetas deben tener la misma longitud")
+    if conteos is not None:
+        conteos = _como_array(conteos, "conteos")
+        if conteos.shape != rhos.shape:
+            raise ValueError("pares_orillas:: conteos debe tener la longitud de rhos")
+    candidatos = list(pares)
+    if not candidatos:
+        return []
+
+    desviaciones = _desviaciones_de_pares(
+        imagen, puntos, rhos, thetas, candidatos, semianchuras
+    )
+    medibles = np.isfinite(desviaciones)
+    if not np.any(medibles):
+        return []
+
+    max_contraste = float(np.max(np.abs(desviaciones[medibles])))
+    if max_contraste < UMBRAL_CONTRASTE:
+        return []
+
+    fuertes = medibles & (np.abs(desviaciones) >= MARGEN_CONTRASTE * max_contraste)
+
+    def clave(indice: int) -> tuple[float, float, int]:
+        par = candidatos[int(indice)]
+        ancho_par = abs(float(rhos[par[1]]) - float(rhos[par[0]]))
+        evidencia = (
+            float(conteos[par[0]] + conteos[par[1]]) if conteos is not None else 0.0
+        )
+        return (ancho_par, -evidencia, int(indice))
+
+    indices = sorted(np.flatnonzero(fuertes).tolist(), key=clave)
+    principal = indices[0]
+    signo = 1.0 if desviaciones[principal] > 0.0 else -1.0
+    # La familia de la polaridad ganadora: el resto de franjas con el mismo lado
+    # del fondo que el trazo principal. Una franja del lado opuesto no es trazo.
+    familia = [i for i in indices if desviaciones[i] * signo > 0.0]
+
+    aceptados: list[tuple[int, int]] = []
+    intervalos: list[tuple[float, float]] = []
+    for indice in familia:
+        a, b = candidatos[indice]
+        inicio = min(float(rhos[a]), float(rhos[b]))
+        fin = max(float(rhos[a]), float(rhos[b]))
+        solapa = any(inicio < fin_ajeno and fin > inicio_ajeno for inicio_ajeno, fin_ajeno in intervalos)
+        comparte = any(a in par or b in par for par in aceptados)
+        if solapa or comparte:
+            continue
+        aceptados.append((a, b))
+        intervalos.append((inicio, fin))
+
+    ordenados = [
+        par for _, par in sorted(
+            zip(intervalos, aceptados), key=lambda item: item[0][0]
+        )
+    ]
+    return ordenados
 
 
 def mejor_direccion_trazo(
@@ -680,4 +782,54 @@ def mejor_direccion_trazo(
         contraste = abs(interior - mediana)
         if mejor is None or contraste > mejor[-1]:
             mejor = (float(theta), rhos_p, thetas_p, conteos_p, semianchuras, par, contraste)
+    return mejor
+
+
+def mejor_direccion_trazos(
+    imagen: np.ndarray,
+    puntos: np.ndarray,
+    direcciones: list[tuple[float, float, int, int, float]],
+    percent: float = 0.6,
+) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[tuple[int, int]], float] | None:
+    """Como `mejor_direccion_trazo`, pero devuelve todos los trazos de la dirección ganadora.
+
+    Evalúa cada dirección con `seleccionar_trazos_por_intensidad` y elige la que
+    tiene el mayor contraste individual; luego conserva todos los pares de esa
+    dirección (S1/S7), ordenados por rho.
+
+    Retorna:
+        `(theta, rhos, thetas, conteos, semianchuras, pares, contraste)` o `None`.
+    """
+    imagen = np.asarray(imagen, dtype=float)
+    mediana = float(np.median(imagen)) if imagen.size else 0.0
+    max_separacion = max(2.0 * SEPARACION_MINIMA, 0.3 * float(min(imagen.shape)))
+    mejor: tuple | None = None
+    for _, theta, *_ in direcciones:
+        rhos_p, conteos_p, semianchuras = picos_de_rho(puntos, theta, percent=percent)
+        thetas_p = np.full(rhos_p.shape, float(theta))
+        pares = emparejar_orillas(
+            rhos_p, thetas_p, conteos_p, todas=True, max_separacion=max_separacion
+        )
+        if not pares:
+            continue
+        elegidos = seleccionar_trazos_por_intensidad(
+            imagen, puntos, rhos_p, thetas_p, pares, conteos_p, semianchuras
+        )
+        if not elegidos:
+            continue
+        distancias = distancias_perpendiculares(puntos, rhos_p, thetas_p)
+        contraste = max(
+            abs(
+                intensidad_interior(
+                    imagen, puntos, rhos_p, thetas_p, par, semianchuras, distancias
+                )
+                - mediana
+            )
+            for par in elegidos
+        )
+        if mejor is None or contraste > mejor[-1]:
+            mejor = (
+                float(theta), rhos_p, thetas_p, conteos_p, semianchuras,
+                elegidos, float(contraste),
+            )
     return mejor
