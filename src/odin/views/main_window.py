@@ -177,6 +177,31 @@ button.suggested-action:hover {
     margin-bottom: 0;
 }
 
+.odin-sidebar row.odin-fila-radio,
+.odin-sidebar row.odin-fila-radio > box.header {
+    min-height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.odin-sidebar row.odin-fila-radio > box.header > box.title {
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+.odin-sidebar row.odin-fila-radio checkbutton {
+    min-height: 22px;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.odin-sidebar row.odin-fila-radio checkbutton > radio {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
 .odin-btn-primario {
     background-color: #3584E4;
     color: #FFFFFF;
@@ -408,6 +433,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.chk_recorte_rectangulo.connect("toggled", self._modo_recorte_cambiado)
 
         self.fila_recorte_completa = Adw.ActionRow.new()
+        self.fila_recorte_completa.add_css_class("odin-fila-radio")
         self.fila_recorte_completa.set_title(OPCIONES_RECORTE[0])
         self.fila_recorte_completa.add_prefix(self.chk_recorte_completa)
         self.fila_recorte_completa.set_activatable_widget(
@@ -415,6 +441,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         )
 
         self.fila_recorte_rectangulo = Adw.ActionRow.new()
+        self.fila_recorte_rectangulo.add_css_class("odin-fila-radio")
         self.fila_recorte_rectangulo.set_title(OPCIONES_RECORTE[1])
         self.fila_recorte_rectangulo.add_prefix(self.chk_recorte_rectangulo)
         self.fila_recorte_rectangulo.set_activatable_widget(
@@ -446,6 +473,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         self.chk_geometria_auto.set_group(self.chk_geometria_circulo)
 
         self.fila_geometria_circulo = Adw.ActionRow.new()
+        self.fila_geometria_circulo.add_css_class("odin-fila-radio")
         self.fila_geometria_circulo.set_title(OPCIONES_GEOMETRIA[0])
         self.fila_geometria_circulo.add_prefix(self.chk_geometria_circulo)
         self.fila_geometria_circulo.set_activatable_widget(
@@ -453,6 +481,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         )
 
         self.fila_geometria_recta = Adw.ActionRow.new()
+        self.fila_geometria_recta.add_css_class("odin-fila-radio")
         self.fila_geometria_recta.set_title(OPCIONES_GEOMETRIA[1])
         self.fila_geometria_recta.add_prefix(self.chk_geometria_recta)
         self.fila_geometria_recta.set_activatable_widget(
@@ -460,6 +489,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         )
 
         self.fila_geometria_automatico = Adw.ActionRow.new()
+        self.fila_geometria_automatico.add_css_class("odin-fila-radio")
         self.fila_geometria_automatico.set_title(OPCIONES_GEOMETRIA[2])
         self.fila_geometria_automatico.add_prefix(self.chk_geometria_auto)
         self.fila_geometria_automatico.set_activatable_widget(
