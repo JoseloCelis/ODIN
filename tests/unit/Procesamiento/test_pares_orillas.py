@@ -337,3 +337,101 @@ def test_emparejar_todas_respeta_max_separacion():
 def test_emparejar_max_separacion_chica_lanza_error():
     with pytest.raises(ValueError):
         emparejar_orillas(np.array([0.0, 20.0]), np.zeros(2), max_separacion=1.0)
+
+
+# ---------------------------------------------------------------------------
+# Magnitud/NMS en picos de rho (T3)
+# ---------------------------------------------------------------------------
+
+def test_picos_de_rho_pondera_conteos_con_pesos_de_magnitud():
+    """Los pesos cambian la evidencia de cada pico, no su geometría."""
+    ys = np.arange(10, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 40.0), ys]),
+        np.column_stack([np.full(ys.size, 90.0), ys]),
+    ])
+    pesos = np.concatenate([np.full(10, 0.1), np.full(10, 0.9)])
+
+    rhos_base, conteos_base, _ = picos_de_rho(puntos, 0.0)
+    rhos, conteos, _ = picos_de_rho(puntos, 0.0, pesos=pesos)
+
+    assert np.allclose(rhos, rhos_base)
+    assert np.allclose(conteos_base, [10.0, 10.0])
+    assert np.allclose(conteos, [1.0, 9.0])
+
+
+def test_picos_de_rho_fusiona_subpicos_de_una_misma_orilla():
+    """Una orilla con rampa dentada es un solo pico cuando se fusiona por histéresis."""
+    # Rampa continua de 153 a 159 px con tres máximos locales separados por
+    # valles que no caen por debajo del umbral bajo (percent²).
+    xs = np.arange(153.0, 160.0, 0.5)
+    alturas = np.array([20, 14, 12, 11, 13, 20, 30, 26, 18, 13, 16, 22, 18, 14])
+    puntos = []
+    for x, n in zip(xs, alturas):
+        ys = np.arange(int(n), dtype=float)
+        puntos.append(np.column_stack([np.full(ys.size, x), ys]))
+    lejana = np.column_stack([np.full(25, 400.0), np.arange(25, dtype=float)])
+    puntos = np.vstack([*puntos, lejana])
+
+    rhos_sin, _, _ = picos_de_rho(puntos, 0.0)
+    rhos_con, _, _ = picos_de_rho(puntos, 0.0, fusionar=True)
+
+    assert rhos_sin.size > 2, "el sintético debe reproducir los subpicos de la rampa"
+    assert rhos_con.size == 2
+    assert abs(rhos_con[1] - 400.0) <= 0.5
+    assert 153.0 <= rhos_con[0] <= 159.0
+
+
+def test_picos_de_rho_fusionar_conserva_orillas_separadas():
+    """Dos bordes reales separados no se fusionan: el valle cae por debajo del umbral bajo."""
+    ys = np.arange(40, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 0.0), ys]),
+        np.column_stack([np.full(ys.size, 58.5), ys]),
+    ])
+
+    rhos, conteos, _ = picos_de_rho(puntos, 0.0, fusionar=True)
+
+    assert rhos.size == 2
+    assert abs((rhos[1] - rhos[0]) - 58.5) <= 0.5
+    assert np.allclose(conteos, 40.0)
+
+
+def test_picos_de_rho_rechaza_pesos_de_longitud_distinta():
+    puntos = np.array([[10.0, 0.0], [20.0, 0.0]])
+
+    with pytest.raises(ValueError):
+        picos_de_rho(puntos, 0.0, pesos=np.array([1.0]))
+
+
+def test_mejor_direccion_trazos_propaga_pesos_y_fusion():
+    """La dirección ganadora usa los mismos picos ponderados/fusionados."""
+    from src.odin.Procesamiento import mejor_direccion_trazos
+
+    imagen = np.full((80, 320), 240.0)
+    imagen[:, 100:150] = 40.0
+    ys = np.arange(5, 75, dtype=float)
+    xs_rampa = np.arange(98.0, 102.0, 0.5)
+    rampa = [
+        np.column_stack([np.full(20, x), np.arange(20, dtype=float)])
+        for x in xs_rampa
+    ]
+    puntos = np.vstack([
+        *rampa,
+        np.column_stack([np.full(ys.size, 100.0), ys]),
+        np.column_stack([np.full(ys.size, 150.0), ys]),
+    ])
+    pesos = np.linspace(0.2, 1.0, puntos.shape[0])
+    direcciones = [(100.0, 0.0, 60, 60, 0.0)]
+
+    resultado = mejor_direccion_trazos(
+        imagen, puntos, direcciones, pesos=pesos, fusionar=True,
+        max_separacion=200.0,
+    )
+
+    assert resultado is not None
+    rhos = resultado[1]
+    pares = resultado[5]
+    assert len(rhos) == 2
+    assert pares == [(0, 1)]
+    assert abs(abs(rhos[1] - rhos[0]) - 50.0) <= 1.0
