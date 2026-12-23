@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.19.0](https://github.com/JoseloCelis/ODIN/compare/v0.18.0...v0.19.0) (2026-12-23)
+
+
+### Features
+
+* **controlador:** medir y exportar todos los trazos de la corrida ([#237](https://github.com/JoseloCelis/ODIN/issues/237)) ([d19368b](https://github.com/JoseloCelis/ODIN/commit/d19368b685e72959caf58fe1f8bcb7fc1641447a))
+* **procesamiento:** seleccionar todos los pares de orillas por trazo ([#237](https://github.com/JoseloCelis/ODIN/issues/237)) ([f8e6dd0](https://github.com/JoseloCelis/ODIN/commit/f8e6dd0e04c64f071cd0fd27ab406a3c16d62e46))
+* **vista:** el overlay, la ventana y el operador publican todos los trazos ([#237](https://github.com/JoseloCelis/ODIN/issues/237)) ([044a52d](https://github.com/JoseloCelis/ODIN/commit/044a52d20bb6b2978beb19fd78ba119e71eef77c))
+
+
+### Bug Fixes
+
+* **procesamiento:** clasificador robusto ante outliers del recorte ([#239](https://github.com/JoseloCelis/ODIN/issues/239)) ([#240](https://github.com/JoseloCelis/ODIN/issues/240)) ([740bb47](https://github.com/JoseloCelis/ODIN/commit/740bb47d2b0ce361fe1427d8960b6ac673a91607))
+
 ## [0.18.0](https://github.com/JoseloCelis/ODIN/compare/v0.17.0...v0.18.0) (2026-12-22)
 
 
