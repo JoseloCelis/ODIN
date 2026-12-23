@@ -128,3 +128,43 @@ def test_rosin_cae_en_el_flanco_del_pico_dominante():
     # queda en el flanco del pico dominante, no en el valle entre clusters.
     assert pico < rosin < cola
     assert rosin < 0.3
+
+
+# ---------------------------------------------------------------------------
+# Política automática Otsu vs Rosin para trazos (T2)
+# ---------------------------------------------------------------------------
+
+def test_elegir_umbral_trazos_prefiere_rosin_cuando_otsu_queda_corto():
+    """Histograma unimodal/sesgado: Rosin supera el umbral bajo de Otsu."""
+    umbral, metodo = OT.elegir_umbral_trazos(0.0803, 0.1357)
+
+    assert metodo == "rosin"
+    assert umbral == pytest.approx(0.1357)
+
+
+def test_elegir_umbral_trazos_conserva_otsu_en_histograma_bimodal():
+    """Dos poblaciones separadas: Otsu separa el valle y Rosin queda en el flanco."""
+    umbral, metodo = OT.elegir_umbral_trazos(0.2997, 0.0462)
+
+    assert metodo == "otsu"
+    assert umbral == pytest.approx(0.2997)
+
+
+def test_politica_de_umbral_es_automatica_sobre_el_histograma():
+    """No hay umbral fijo: decide la comparación Otsu/Rosin del propio dato."""
+    bimodal = _bimodal(0.12, 1000, semilla=5).reshape(-1, 1)
+    uotsu, urosin = OT.umbralRosinYOtsu(bimodal)
+    umbral = OT.elegir_umbral_trazos(uotsu, urosin)
+
+    assert umbral[0] == max(uotsu, urosin)
+    assert umbral[1] in {"otsu", "rosin"}
+
+    rng = np.random.default_rng(11)
+    sesgado = np.concatenate([
+        rng.normal(0.10, 0.012, 6000),
+        rng.normal(0.60, 0.06, 800),
+    ]).clip(1e-6, None).reshape(-1, 1)
+    uotsu_s, urosin_s = OT.umbralRosinYOtsu(sesgado)
+    umbral_s = OT.elegir_umbral_trazos(uotsu_s, urosin_s)
+
+    assert umbral_s[0] == max(uotsu_s, urosin_s)
