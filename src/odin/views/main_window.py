@@ -47,6 +47,182 @@ OPCIONES_RECORTE: tuple[str, ...] = (
 # corrida se antepone en `OdinMainWindow.mostrar_aviso_sin_medicion`.
 TITULO_AVISO_SIN_MEDICION = "La corrida terminó sin medición"
 
+# Tokens de color del tema oscuro (design/system.md) en sintaxis CSS GTK4.
+_CSS_TEMA_OSCURO = b'''
+:root {
+    --accent-bg-color: #3584E4;
+    --accent-fg-color: #FFFFFF;
+    --accent-color: #3584E4;
+    --window-bg-color: #1A1A1A;
+    --window-fg-color: #FFFFFF;
+    --view-bg-color: #141414;
+    --view-fg-color: #FFFFFF;
+    --headerbar-bg-color: #1A1A1A;
+    --headerbar-fg-color: #FFFFFF;
+    --sidebar-bg-color: #242424;
+    --sidebar-fg-color: #FFFFFF;
+    --card-bg-color: #2E2E2E;
+    --card-fg-color: #FFFFFF;
+}
+
+.odin-titulo-header {
+    font-weight: 600;
+    font-size: 16px;
+    color: #FFFFFF;
+}
+
+.odin-badge-estado {
+    background-color: #1E3A2F;
+    color: #57E389;
+    border: 1px solid #26A269;
+    border-radius: 9999px;
+    padding: 2px 10px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+button.accent,
+button.suggested-action {
+    background-color: #3584E4;
+    color: #FFFFFF;
+}
+
+button.accent:hover,
+button.suggested-action:hover {
+    background-color: #1C71D8;
+}
+
+.odin-marco-visor {
+    background-color: #101010;
+    border: 1px solid #3A3A3A;
+    border-radius: 8px;
+}
+
+.odin-selector-etapa {
+    background-color: #242424;
+    color: #FFFFFF;
+    border: 1px solid #3A3A3A;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    box-shadow: none;
+}
+
+.odin-selector-etapa:hover:not(:checked) {
+    background-color: #2E2E2E;
+    border-color: #555555;
+}
+
+.odin-selector-etapa:checked {
+    background-color: #3584E4;
+    border-color: #3584E4;
+    color: #FFFFFF;
+}
+
+.odin-panel-estado {
+    background-color: #2E2E2E;
+    border: 1px solid #3A3A3A;
+    border-radius: 8px;
+    padding: 12px 16px;
+}
+
+.odin-estado-titulo {
+    color: #FFFFFF;
+    font-size: 13px;
+}
+
+.odin-estado-metricas {
+    color: #9A9A9A;
+    font-size: 12px;
+}
+
+.odin-estado-aviso {
+    color: #F59E0B;
+    font-size: 12px;
+}
+
+.odin-sidebar preferencesgroup > box > box > label.title {
+    font-size: 11px;
+    font-weight: 600;
+    color: #9A9A9A;
+    margin-bottom: 2px;
+}
+
+.odin-sidebar preferencesgroup > box > box.header {
+    min-height: 0;
+    margin-bottom: 2px;
+}
+
+.odin-sidebar row.action,
+.odin-sidebar row.spin {
+    min-height: 30px;
+}
+
+.odin-sidebar row.action > box.header,
+.odin-sidebar row.spin > box.header {
+    min-height: 30px;
+    padding-top: 0;
+    padding-bottom: 0;
+}
+
+.odin-sidebar row.action > box.header > box.title,
+.odin-sidebar row.spin > box.header > box.title {
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
+
+.odin-sidebar row checkbutton {
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.odin-btn-primario {
+    background-color: #3584E4;
+    color: #FFFFFF;
+    border-radius: 6px;
+    font-weight: 600;
+    padding: 6px 16px;
+}
+
+.odin-btn-primario:hover {
+    background-color: #1C71D8;
+}
+'''
+
+# Etiquetas cortas de la barra inferior de etapas (board 02).
+_ETIQUETAS_ETAPA: dict[str, str] = {
+    "original": "Original",
+    "gradiente x": "Gradiente X",
+    "gradiente y": "Gradiente Y",
+    "magnitud": "Magnitud",
+    "maximos": "Máximos",
+    "bordes debiles": "Bordes déb.",
+    "bordes fuertes": "Bordes ftes.",
+    "bordes": "Bordes",
+}
+
+_CSS_TEMA_OSCURO_CARGADO = False
+
+
+def _aplicar_tema_oscuro() -> None:
+    """Fuerza el esquema oscuro de Libadwaita y carga los tokens de ODIN."""
+    global _CSS_TEMA_OSCURO_CARGADO
+    Adw.StyleManager.get_default().set_color_scheme(
+        Adw.ColorScheme.FORCE_DARK
+    )
+    if _CSS_TEMA_OSCURO_CARGADO:
+        return
+    pantalla = Gdk.Display.get_default()
+    if pantalla is None:
+        return
+    proveedor = Gtk.CssProvider()
+    proveedor.load_from_data(_CSS_TEMA_OSCURO)
+    Gtk.StyleContext.add_provider_for_display(
+        pantalla, proveedor, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+    )
+    _CSS_TEMA_OSCURO_CARGADO = True
+
 
 class OdinMainWindow(Adw.ApplicationWindow):
     """Ventana principal de ODIN.
@@ -101,13 +277,16 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
     def _construir_ui(self) -> None:
         """Construye toda la interfaz de usuario."""
+        _aplicar_tema_oscuro()
+
         # Contenedor principal adaptativo
         toolbar_view = Adw.ToolbarView.new()
         self.set_content(toolbar_view)
 
         # --- BARRA SUPERIOR (HeaderBar) S1 ---
         header_bar = Adw.HeaderBar.new()
-        header_bar.add_css_class("dark")
+        # Oculta el título centrado duplicado; "ODIN" vive a la izquierda.
+        header_bar.set_title_widget(Gtk.Box())
         toolbar_view.add_top_bar(header_bar)
 
         # Título "ODIN" a la izquierda + badge "Listo · GTK4/Adw" S1
@@ -117,17 +296,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         box_titulo.set_margin_bottom(8)
 
         lbl_titulo = Gtk.Label(label="ODIN")
-        lbl_titulo_css = b'''
-            label {
-                font-weight: 600;
-                font-size: 16px;
-            }
-        '''
-        lbl_titulo_provider = Gtk.CssProvider()
-        lbl_titulo_provider.load_from_data(lbl_titulo_css)
-        lbl_titulo.get_style_context().add_provider(
-            lbl_titulo_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        lbl_titulo.add_css_class("odin-titulo-header")
         box_titulo.append(lbl_titulo)
 
         # Badge con contenedor para márgenes derecha
@@ -137,21 +306,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
         badge_cont.set_margin_bottom(4)
 
         badge = Gtk.Label(label="Listo · GTK4/Adw")
-        badge.get_style_context().add_class("suggested-action")
-        # Fondo #1e3a2f (success-bg) y texto blanco
-        badge_css = b'''
-            label {
-                background-color: #1e3a2f;
-                color: #ffffff;
-                border-radius: 4px;
-                padding: 0 8px;
-            }
-        '''
-        badge_provider = Gtk.CssProvider()
-        badge_provider.load_from_data(badge_css)
-        badge.get_style_context().add_provider(
-            badge_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        badge.add_css_class("odin-badge-estado")
         badge_cont.append(badge)
         box_titulo.append(badge_cont)
 
@@ -208,17 +363,18 @@ class OdinMainWindow(Adw.ApplicationWindow):
         vbox_sidebar.append(scroll_sidebar)
 
         pag_opciones = Adw.PreferencesPage.new()
-        pag_opciones.set_margin_start(20)
-        pag_opciones.set_margin_end(16)
-        pag_opciones.set_margin_top(24)
-        pag_opciones.set_margin_bottom(24)
+        pag_opciones.add_css_class("odin-sidebar")
+        pag_opciones.set_margin_start(12)
+        pag_opciones.set_margin_end(12)
+        pag_opciones.set_margin_top(0)
+        pag_opciones.set_margin_bottom(4)
         scroll_sidebar.set_child(pag_opciones)
 
         # Grupo: Archivo
         grupo_archivo = Adw.PreferencesGroup.new()
         grupo_archivo.set_title("Origen de datos")
-        grupo_archivo.set_margin_top(28)
-        grupo_archivo.add_css_class("margin-bottom-12")
+        grupo_archivo.set_margin_top(0)
+        grupo_archivo.set_margin_bottom(0)
         pag_opciones.add(grupo_archivo)
 
         row_cargar = Adw.ActionRow.new()
@@ -234,8 +390,8 @@ class OdinMainWindow(Adw.ApplicationWindow):
         # Grupo: Modo de Recorte
         grupo_recorte = Adw.PreferencesGroup.new()
         grupo_recorte.set_title("Selección / Recorte")
-        grupo_recorte.set_margin_top(28)
-        grupo_recorte.set_margin_bottom(12)
+        grupo_recorte.set_margin_top(8)
+        grupo_recorte.set_margin_bottom(0)
         pag_opciones.add(grupo_recorte)
 
         # Tipo de área con radios siempre visibles (mismo patrón que el
@@ -275,8 +431,8 @@ class OdinMainWindow(Adw.ApplicationWindow):
         # Grupo: Geometría (T5, selector explícito + autodetección)
         grupo_geometria = Adw.PreferencesGroup.new()
         grupo_geometria.set_title("Geometría")
-        grupo_geometria.set_margin_top(28)
-        grupo_geometria.set_margin_bottom(12)
+        grupo_geometria.set_margin_top(8)
+        grupo_geometria.set_margin_bottom(0)
         pag_opciones.add(grupo_geometria)
 
         # Selector de geometría (T5): radios siempre visibles en lugar de un
@@ -333,8 +489,8 @@ class OdinMainWindow(Adw.ApplicationWindow):
         # Grupo: Parámetros científicos
         grupo_parametros = Adw.PreferencesGroup.new()
         grupo_parametros.set_title("Parámetros del Algoritmo")
-        grupo_parametros.set_margin_top(28)
-        grupo_parametros.set_margin_bottom(12)
+        grupo_parametros.set_margin_top(8)
+        grupo_parametros.set_margin_bottom(0)
         pag_opciones.add(grupo_parametros)
 
         adj_sigma = Gtk.Adjustment.new(3, 0.1, 10.0, 0.1, 1.0, 0.0)
@@ -370,19 +526,16 @@ class OdinMainWindow(Adw.ApplicationWindow):
 
         # --- GRUPO PARA EL BOTÓN PROCESAR ---
         grupo_accion_procesar = Adw.PreferencesGroup.new()
-        grupo_accion_procesar.set_margin_top(24)
+        grupo_accion_procesar.set_margin_top(8)
+        grupo_accion_procesar.set_margin_bottom(0)
         pag_opciones.add(grupo_accion_procesar)
 
-        row_procesar = Adw.ActionRow.new()
-        row_procesar.set_title("Ejecutar filtro")
-        row_procesar.set_subtitle("Iniciar detección de bordes")
-
-        self.btn_procesar = Gtk.Button.new_with_label("⚡ Procesar")
+        self.btn_procesar = Gtk.Button.new_with_label("⚡ Ejecutar filtro")
         self.btn_procesar.add_css_class("accent")
-        self.btn_procesar.set_valign(Gtk.Align.CENTER)
-        self.btn_procesar.set_size_request(120, 40)
+        self.btn_procesar.add_css_class("odin-btn-primario")
+        self.btn_procesar.set_hexpand(True)
+        self.btn_procesar.set_size_request(-1, 36)
         self.btn_procesar.connect("clicked", self.on_process_clicked)
-        row_procesar.add_suffix(self.btn_procesar)
 
         # La acción de la barra sigue la sensibilidad que controla el controlador.
         self.btn_procesar.bind_property(
@@ -392,7 +545,7 @@ class OdinMainWindow(Adw.ApplicationWindow):
             GObject.BindingFlags.SYNC_CREATE,
         )
 
-        grupo_accion_procesar.add(row_procesar)
+        grupo_accion_procesar.add(self.btn_procesar)
 
         # Asignar sidebar al split view
         pagina_sidebar = Adw.NavigationPage.new(vbox_sidebar, "Controles")
@@ -489,62 +642,77 @@ class OdinMainWindow(Adw.ApplicationWindow):
                 box_pestaña, id_pestaña, nombre, icono
             )
 
-        view_switcher = Adw.ViewSwitcher()
-        view_switcher.set_stack(self.resultados_stack)
-        view_switcher.set_halign(Gtk.Align.CENTER)
-        view_switcher.set_margin_top(8)
-        view_switcher.set_margin_bottom(8)
-        main_box.append(view_switcher)
-
+        self.resultados_stack.add_css_class("odin-marco-visor")
+        self.resultados_stack.set_margin_start(16)
+        self.resultados_stack.set_margin_end(16)
+        self.resultados_stack.set_margin_top(12)
         main_box.append(self.resultados_stack)
 
-        # --- LÍNEA DE ESTADO S5 (158 px alto, fondo #2e2e2e) ---
-        # Estado: texto de salida activa y métricas
+        # Barra compacta de etapas debajo del visor (board 02).
+        barra_etapas = Gtk.Box(
+            orientation=Gtk.Orientation.HORIZONTAL, spacing=8
+        )
+        barra_etapas.set_homogeneous(True)
+        barra_etapas.set_margin_start(16)
+        barra_etapas.set_margin_end(16)
+        barra_etapas.set_margin_top(12)
+        barra_etapas.set_margin_bottom(12)
+        self._botones_etapa: dict[str, Gtk.ToggleButton] = {}
+        primer_boton: Gtk.ToggleButton | None = None
+        for nombre, _icono in paginas:
+            id_pestaña = nombre.lower()
+            etiqueta = _ETIQUETAS_ETAPA.get(id_pestaña, nombre)
+            boton = Gtk.ToggleButton(label=etiqueta)
+            boton.add_css_class("odin-selector-etapa")
+            if primer_boton is None:
+                primer_boton = boton
+                boton.set_active(True)
+            else:
+                boton.set_group(primer_boton)
+            boton.connect(
+                "toggled", self._al_cambiar_boton_etapa, id_pestaña
+            )
+            barra_etapas.append(boton)
+            self._botones_etapa[id_pestaña] = boton
+
+        self.resultados_stack.connect(
+            "notify::visible-child-name", self._sincronizar_botones_etapa
+        )
+        main_box.append(barra_etapas)
+
+        # --- LÍNEA DE ESTADO S5 (tarjeta debajo del selector de etapas) ---
         self.lbl_estado_salida = Gtk.Label()
-        self.lbl_estado_salida.set_markup("<b>Salida activa:</b> Bordes finales (histéresis no recursiva + ajuste subpíxel)")
-        self.lbl_estado_salida.set_margin_start(16)
-        self.lbl_estado_salida.set_margin_end(16)
-        self.lbl_estado_salida.set_margin_top(8)
+        self.lbl_estado_salida.set_markup(
+            "<b>Salida activa:</b> Bordes finales (histéresis no recursiva + ajuste subpíxel)"
+        )
+        self.lbl_estado_salida.set_xalign(0.0)
+        self.lbl_estado_salida.set_wrap(True)
+        self.lbl_estado_salida.add_css_class("odin-estado-titulo")
 
         self.lbl_metricas = Gtk.Label()
-        self.lbl_metricas.set_markup("Ancho: 58.37 px · Semianchuras: 0.77 / 0.78 px · Residual: 4.38 px")
-        self.lbl_metricas.set_margin_start(16)
-        self.lbl_metricas.set_margin_end(16)
-        self.lbl_metricas.set_margin_bottom(8)
-
-        box_estado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        box_estado_css = b'''
-            box {
-                background-color: #2e2e2e;
-            }
-        '''
-        box_estado_provider = Gtk.CssProvider()
-        box_estado_provider.load_from_data(box_estado_css)
-        box_estado.get_style_context().add_provider(
-            box_estado_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        self.lbl_metricas.set_markup(
+            "Ancho: 58.37 px · Semianchuras: 0.77 / 0.78 px · Residual: 4.38 px"
         )
+        self.lbl_metricas.set_xalign(0.0)
+        self.lbl_metricas.set_wrap(True)
+        self.lbl_metricas.add_css_class("odin-estado-metricas")
+
+        box_estado = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box_estado.add_css_class("odin-panel-estado")
+        box_estado.set_margin_start(16)
+        box_estado.set_margin_end(16)
+        box_estado.set_margin_bottom(12)
+
         # Aviso para el usuario (issue #231, board 02): todo mensaje va en la
         # caja de estado, sólo texto en color de aviso (#F59E0B), sin banner ni
         # botón. Arranca oculto.
         self.lbl_aviso = Gtk.Label()
         self.lbl_aviso.set_xalign(0.0)
         self.lbl_aviso.set_wrap(True)
-        self.lbl_aviso.set_margin_start(16)
-        self.lbl_aviso.set_margin_end(16)
-        self.lbl_aviso.set_margin_bottom(8)
         self.lbl_aviso.set_visible(False)
-        aviso_css = b'''
-            label {
-                color: #F59E0B;
-            }
-        '''
-        aviso_provider = Gtk.CssProvider()
-        aviso_provider.load_from_data(aviso_css)
-        self.lbl_aviso.get_style_context().add_provider(
-            aviso_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        self.lbl_aviso.add_css_class("odin-estado-aviso")
 
-        box_estado.set_size_request(-1, 158)
+        box_estado.set_size_request(-1, 96)
         box_estado.append(self.lbl_estado_salida)
         box_estado.append(self.lbl_metricas)
         box_estado.append(self.lbl_aviso)
@@ -556,6 +724,24 @@ class OdinMainWindow(Adw.ApplicationWindow):
             main_box, "Visualizador"
         )
         split_view.set_content(content=pagina_contenido)
+
+    def _al_cambiar_boton_etapa(
+        self, boton: Gtk.ToggleButton, id_pestaña: str
+    ) -> None:
+        if boton.get_active() and (
+            self.resultados_stack.get_visible_child_name() != id_pestaña
+        ):
+            self.resultados_stack.set_visible_child_name(id_pestaña)
+
+    def _sincronizar_botones_etapa(
+        self, stack: Adw.ViewStack, _param: GObject.ParamSpec
+    ) -> None:
+        activa = stack.get_visible_child_name()
+        if activa is None:
+            return
+        boton = self._botones_etapa.get(activa)
+        if boton is not None and not boton.get_active():
+            boton.set_active(True)
 
     @property
     def modo_recorte(self) -> int:
@@ -999,6 +1185,7 @@ class ODINAdwaita(Adw.Application):
         # Validación de display primero (spec: antes de construir MainWindow)
         validator = DisplayValidator(self.logger or StartupLogger())
         validator.validate()  # sys.exit(1) si falla
+        _aplicar_tema_oscuro()
 
         try:
             self.win = OdinMainWindow(
