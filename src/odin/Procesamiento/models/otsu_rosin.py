@@ -184,3 +184,28 @@ def umbralOtsu(IG: np.ndarray, histo: bool = False) -> float:
     umbral = _umbral_otsu(counts, xcenters)
 
     return umbral
+
+
+def elegir_umbral_trazos(uotsu: float, urosin: float) -> tuple[float, str]:
+    """Elige entre Otsu y Rosin el umbral de trazos, sin constantes fijas.
+
+    En histogramas bimodales Otsu separa el valle y Rosin cae en el flanco del
+    pico dominante (Rosin < Otsu). En histogramas unimodales o sesgados, como
+    la magnitud de los bordes de la banda oscura de Excell Med1-7, Otsu queda
+    corto y Rosin lo supera: usar el mayor conserva la evidencia fuerte y
+    descarta la cola de gradiente débil.
+
+    Parámetros:
+        uotsu (float): Umbral de Otsu ya calculado sobre la magnitud.
+        urosin (float): Umbral de Rosin ya calculado sobre la misma magnitud.
+
+    Retorna:
+        tuple[float, str]: `(umbral, metodo)` con `metodo` `"rosin"` u `"otsu"`.
+    """
+    otsu = float(uotsu)
+    rosin = float(urosin)
+    if not np.isfinite(otsu) or not np.isfinite(rosin):
+        raise ValueError("otsu_rosin:: los umbrales deben ser finitos")
+    if rosin > otsu:
+        return rosin, "rosin"
+    return otsu, "otsu"

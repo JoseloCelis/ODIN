@@ -10,7 +10,7 @@ from .non_max_sup import (
     NMS_Parabolic,
     NMS_Gaussian,
 )
-from .otsu_rosin import umbralRosinYOtsu, umbralOtsu
+from .otsu_rosin import elegir_umbral_trazos, umbralRosinYOtsu, umbralOtsu
 from .edge_track_hyst import EdgeTrack_Hyst
 from .hough_circles import (
     hough_circles_vectorizado,
@@ -42,6 +42,7 @@ __all__ = [
     "DobleThreshold",
     "NMS_Parabolic",
     "NMS_Gaussian",
+    "elegir_umbral_trazos",
     "umbralRosinYOtsu",
     "umbralOtsu",
     "EdgeTrack_Hyst",
