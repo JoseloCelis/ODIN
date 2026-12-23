@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.21.0](https://github.com/JoseloCelis/ODIN/compare/v0.20.0...v0.21.0) (2026-12-23)
+
+
+### Features
+
+* **trazos:** elegir umbral de trazos entre Otsu y Rosin automáticamente ([a6eca2a](https://github.com/JoseloCelis/ODIN/commit/a6eca2a8c6890959b52169d1fa18203088d82c6c))
+* **trazos:** fusión por histéresis y pesos de magnitud en picos_de_rho ([f4a9ca8](https://github.com/JoseloCelis/ODIN/commit/f4a9ca8e7c984933c82b9ac383789be7cf040abc))
+* **trazos:** magnitud/NMS y umbral automático en el flujo ⑩–⑪ ([28d6cbe](https://github.com/JoseloCelis/ODIN/commit/28d6cbe322ec12fedd8c2606cc568e43b0484ca6))
+* **trazos:** votos de Hough ponderados por magnitud en ⑩ ([7d38a25](https://github.com/JoseloCelis/ODIN/commit/7d38a253d45b3a627ab5e63bcf7b9a8f907cbcce))
+
 ## [0.20.0](https://github.com/JoseloCelis/ODIN/compare/v0.19.0...v0.20.0) (2026-12-23)
 
 
