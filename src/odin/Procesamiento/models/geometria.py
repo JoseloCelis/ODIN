@@ -7,7 +7,9 @@ confianza y la evidencia que la sustenta (spec migracion-lineas-geometria, S4).
 Criterios de diseño (bloque «T4 — criterios de diseño del clasificador»):
 
 1. Residuales por mediana. La recta se ajusta por PCA/SVD y el círculo por el
-   ajuste algebraico de Kåsa consumido por el alias público `odin.Ajustes.LSC`.
+   ajuste robusto consumido por el alias público `odin.Ajustes.circulo_robusto`
+   (issue #239: la poda iterativa descarta outliers aislados del recorte que
+   distorsionaban el ajuste algebraico de Kåsa).
    El residual de recta es la mediana de las desviaciones a la banda de
    medio-ancho uniforme (una línea gruesa son dos orillas), no la distancia a
    una recta de grosor cero. Se usa la mediana, no la media, para que un
@@ -48,7 +50,7 @@ from typing import Final
 
 import numpy as np
 
-from odin.Ajustes import LSC, cobertura_angular
+from odin.Ajustes import circulo_robusto, cobertura_angular
 
 UMBRAL_CONFIANZA: Final = 0.75
 TOLERANCIA_PX: Final = 2.0
@@ -184,21 +186,23 @@ def clasificar_geometria(
             f"({tolerancia_px:.3f}px)"
         )
 
-    # Círculo por el ajuste algebraico del dominio Ajustes. Si el ajuste no es
-    # posible (colinealidad exacta, por ejemplo), el residual pasa a infinito.
+    # Círculo por el ajuste robusto del dominio Ajustes (issue #239). Si el
+    # ajuste no es posible (colinealidad exacta, por ejemplo), el residual
+    # pasa a infinito.
     radio: float | None = None
     centro_circulo: tuple[float, float] | None = None
     residual_circulo = math.inf
     try:
-        # El ajuste algebraico de Kåsa no es invariante ante traslación: sus
-        # ecuaciones normales usan las coordenadas absolutas, así que mover la
-        # nube puede cambiar el radio y con él la decisión. Se ajusta sobre la
-        # nube ya centrada y se devuelve el centro al marco original.
-        x_local, y_local, r, _pv = LSC(centrado)
-        x_c = float(x_local) + centroide[0]
-        y_c = float(y_local) + centroide[1]
+        # `circulo_robusto` centra la nube internamente (`circulo_mc`), así
+        # que la traslación no altera el ajuste; no hay subconjunto
+        # prefiltrado —el clasificador no tiene anillo—, de modo que inicial
+        # y total son la nube completa y la poda descartan los outliers.
+        # El residual sigue siendo la mediana de |distancia − radio| sobre
+        # TODA la nube: la mediana ya es robusta a unos puntos sueltos; lo
+        # que estaba distorsionado era el ajuste, no el estadístico.
+        x_c, y_c, r, _aceptados, _pv = circulo_robusto(arreglo, arreglo)
         radio = float(r)
-        centro_circulo = (x_c, y_c)
+        centro_circulo = (float(x_c), float(y_c))
         distancias_circulo = np.hypot(arreglo[:, 0] - x_c, arreglo[:, 1] - y_c)
         residual_circulo = float(np.median(np.abs(distancias_circulo - r)))
     except (ValueError, TypeError, np.linalg.LinAlgError):

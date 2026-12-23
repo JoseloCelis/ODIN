@@ -179,11 +179,16 @@ def test_linea_gruesa_de_dos_orillas_clasifica_recta():
 
 
 def test_residual_circulo_es_la_mediana_no_la_media():
-    """El residual del círculo es la mediana de |distancia - radio|."""
-    from src.odin.Ajustes import LSC
+    """El residual del círculo es la mediana de |distancia - radio|.
+
+    La expectativa se ancla en el ajuste robusto que consume el clasificador
+    (issue #239): con dos círculos concéntricos la poda descarta el anillo
+    exterior y el residual queda dominado por el círculo interno.
+    """
+    from src.odin.Ajustes import circulo_robusto
 
     puntos = np.vstack([_circulo(90, 50.0), _circulo(10, 60.0)])
-    x_c, y_c, r, _pv = LSC(puntos)
+    x_c, y_c, r, _aceptados, _pv = circulo_robusto(puntos, puntos)
     distancias = np.hypot(puntos[:, 0] - x_c, puntos[:, 1] - y_c)
     residuales = np.abs(distancias - r)
     mediana = float(np.median(residuales))
@@ -376,7 +381,7 @@ def test_el_modelo_consume_el_ajuste_por_el_alias_publico():
     import odin.Ajustes as ajustes_publico
     from src.odin.Procesamiento.models import geometria
 
-    assert geometria.LSC is ajustes_publico.LSC
+    assert geometria.circulo_robusto is ajustes_publico.circulo_robusto
 
 
 def test_alias_publico_del_dominio():
@@ -548,3 +553,25 @@ def test_un_circulo_lejos_del_origen_sigue_siendo_un_circulo():
     assert lejos.geometria is Geometria.CIRCULO
     assert abs(lejos.confianza - cerca.confianza) <= 1e-6
     assert abs(lejos.residual_circulo - cerca.residual_circulo) <= 1e-6
+
+
+def test_circulo_limpio_con_outliers_en_esquina_sigue_siendo_circulo():
+    """S1 (#239): outliers aislados en el borde del recorte no voltean un círculo.
+
+    Replica el caso reportado en `img30.bmp`: círculo completo con ruido mínimo
+    más 3 puntos de ruido en la esquina del recorte (a ~757 px del centroide).
+    """
+    rng = np.random.default_rng(42)
+    circulo = _circulo(200, 127.3) + rng.normal(0.0, 0.1, (200, 2))
+    outliers = np.array([[1246.0, 1.0], [1247.0, 2.0], [1246.5, 1.5]])
+    puntos = np.vstack([circulo, outliers])
+
+    evidencia = clasificar_geometria(puntos)
+
+    assert evidencia.geometria is Geometria.CIRCULO, (
+        f"esperaba CIRCULO, obtuve {evidencia.geometria} "
+        f"(confianza {evidencia.confianza:.4f})"
+    )
+    assert evidencia.confianza >= 0.75
+    assert evidencia.radio == pytest.approx(127.3, rel=0.01)
+    assert evidencia.residual_circulo < 1.0
