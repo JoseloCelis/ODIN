@@ -61,7 +61,9 @@ def picos_de_rho(
     theta: float,
     paso: float = PASO_RHO,
     percent: float = PERCENT_MIN,
-) -> tuple[np.ndarray, np.ndarray]:
+    pesos: np.ndarray | None = None,
+    fusionar: bool = False,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Máximos locales del perfil de `rho` de los puntos proyectados sobre `theta`.
 
     Con `theta` fijo, la coordenada normal de cada punto es
@@ -79,6 +81,16 @@ def picos_de_rho(
             acumulador de Hough.
         percent (float): Fracción del pico máximo que actúa como umbral, en
             `[0.6, 0.9]`; el mismo criterio relativo que usa `candidatas_lineas`.
+        pesos (numpy.ndarray | None): Vector `(N,)` con la magnitud/NMS de cada
+            punto. Si se da, la evidencia `conteos` de cada orilla es la suma de
+            pesos de sus votos; la geometría del perfil (dónde están los picos)
+            sigue siendo la del conteo sin ponderar, para no perder orillas
+            débiles frente a otras de mayor gradiente.
+        fusionar (bool): Si es `True`, aplica histéresis al perfil: los picos
+            por encima de `percent` se agrupan cuando el valle que los separa no
+            cae por debajo de `percent²`, igual que la doble umbralización de las
+            etapas ⑤–⑥. Una rampa dentada de una misma orilla se reporta como un
+            solo pico; dos orillas separadas por un valle real siguen separadas.
 
     Retorna:
         tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]: `rhos`, `conteos` y
@@ -97,6 +109,12 @@ def picos_de_rho(
         raise ValueError("pares_orillas:: puntos debe tener forma (N, 2)")
     if not 0.6 <= percent <= 0.9:
         raise ValueError("pares_orillas:: percent debe estar en [0.6, 0.9]")
+    if pesos is not None:
+        pesos = np.asarray(pesos, dtype=float)
+        if pesos.ndim != 1 or pesos.shape[0] != puntos.shape[0]:
+            raise ValueError("pares_orillas:: pesos debe tener forma (N,)")
+        if not np.isfinite(pesos).all() or np.any(pesos < 0.0):
+            raise ValueError("pares_orillas:: pesos debe ser finito y no negativo")
     if puntos.shape[0] == 0:
         vacio = np.empty(0, dtype=float)
         return vacio, vacio.copy(), vacio.copy()
@@ -105,6 +123,11 @@ def picos_de_rho(
     indices = np.rint(proyeccion / paso).astype(np.int64)
     desplazamiento = int(indices.min())
     perfil = np.bincount(indices - desplazamiento).astype(float)
+    perfil_pesos = (
+        np.bincount(indices - desplazamiento, weights=pesos).astype(float)
+        if pesos is not None
+        else None
+    )
 
     # Una orilla no es un máximo local: es una región conexa por encima del
     # umbral de ruido. Un borde nítido ocupa un bin; uno desenfocado ocupa una
@@ -139,11 +162,14 @@ def picos_de_rho(
     conteos = np.empty(inicios.size, dtype=float)
     semianchuras = np.empty(inicios.size, dtype=float)
     for indice, (inicio, final) in enumerate(zip(inicios.tolist(), finales.tolist())):
-        pesos = perfil[inicio:final + 1]
+        pesos_region = perfil[inicio:final + 1]
         bins = np.arange(inicio, final + 1, dtype=float)
-        centro = float(np.dot(bins, pesos) / pesos.sum())
+        centro = float(np.dot(bins, pesos_region) / pesos_region.sum())
         posiciones[indice] = centro
-        conteos[indice] = float(pesos.sum())
+        if perfil_pesos is not None:
+            conteos[indice] = float(perfil_pesos[inicio:final + 1].sum())
+        else:
+            conteos[indice] = float(pesos_region.sum())
 
         # Semianchura a media altura del pico propio de la orilla, y no del global:
         # así cada una mide su desenfoque. Nítida: un bin. Desenfocada: la rampa
@@ -151,8 +177,8 @@ def picos_de_rho(
         # fuera de la región del umbral de ruido, porque el desenfoque está
         # justamente en los bins que ese umbral deja afuera; se detiene al caer de
         # media altura o al empezar a subir, que es el valle entre dos orillas.
-        mitad = 0.5 * float(pesos.max())
-        desde = inicio + int(np.argmax(pesos))
+        mitad = 0.5 * float(pesos_region.max())
+        desde = inicio + int(np.argmax(pesos_region))
         izquierda = desde
         while izquierda > 0 and perfil[izquierda - 1] >= mitad and perfil[izquierda - 1] <= perfil[izquierda]:
             izquierda -= 1
@@ -165,9 +191,54 @@ def picos_de_rho(
             derecha += 1
         semianchuras[indice] = max(centro - izquierda, derecha - centro, 1.0) * paso
 
+    if fusionar:
+        umbral_bajo = percent * percent * float(perfil.max())
+        es_bajo = np.concatenate(([False], perfil >= umbral_bajo, [False]))
+        cambios_bajo = np.flatnonzero(np.diff(es_bajo.astype(np.int8)))
+        if cambios_bajo.size:
+            bajos_inicios = cambios_bajo[0::2]
+            bajos_finales = cambios_bajo[1::2] - 1
+            grupos: list[tuple[int | None, list[int]]] = []
+            componente = 0
+            for indice, inicio in enumerate(inicios.tolist()):
+                while (
+                    componente < bajos_inicios.size
+                    and inicio > bajos_finales[componente]
+                ):
+                    componente += 1
+                dentro = (
+                    componente < bajos_inicios.size
+                    and bajos_inicios[componente] <= inicio <= bajos_finales[componente]
+                )
+                actual = componente if dentro else None
+                if actual is not None and grupos and grupos[-1][0] == actual:
+                    grupos[-1][1].append(indice)
+                else:
+                    grupos.append((actual, [indice]))
+
+            nuevas_posiciones: list[float] = []
+            nuevos_conteos: list[float] = []
+            nuevas_semianchuras: list[float] = []
+            for _, indices_grupo in grupos:
+                if len(indices_grupo) == 1:
+                    idx = indices_grupo[0]
+                    nuevas_posiciones.append(float(posiciones[idx]))
+                    nuevos_conteos.append(float(conteos[idx]))
+                    nuevas_semianchuras.append(float(semianchuras[idx]))
+                    continue
+                mejor = max(
+                    indices_grupo,
+                    key=lambda i: float(perfil[inicios[i]:finales[i] + 1].sum()),
+                )
+                nuevas_posiciones.append(float(posiciones[mejor]))
+                nuevos_conteos.append(float(sum(conteos[i] for i in indices_grupo)))
+                nuevas_semianchuras.append(float(semianchuras[mejor]))
+            posiciones = np.asarray(nuevas_posiciones, dtype=float)
+            conteos = np.asarray(nuevos_conteos, dtype=float)
+            semianchuras = np.asarray(nuevas_semianchuras, dtype=float)
+
     rhos = (posiciones + desplazamiento) * paso
     return rhos, conteos, semianchuras
-
 
 def distancias_perpendiculares(
     puntos: np.ndarray,
@@ -735,6 +806,10 @@ def mejor_direccion_trazo(
     puntos: np.ndarray,
     direcciones: list[tuple[float, float, int, int, float]],
     percent: float = 0.6,
+    *,
+    pesos: np.ndarray | None = None,
+    fusionar: bool = False,
+    max_separacion: float | None = None,
 ) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, tuple[int, int], float] | None:
     """Prueba varias direcciones de Hough y devuelve el mejor trazo encontrado.
 
@@ -760,10 +835,15 @@ def mejor_direccion_trazo(
     mediana = float(np.median(imagen)) if imagen.size else 0.0
     # Un trazo no puede ser más ancho que una fracción de la imagen: acota los
     # pares (con `todas=True` pueden ser miles) y baja el costo de la selección.
-    max_separacion = max(2.0 * SEPARACION_MINIMA, 0.3 * float(min(imagen.shape)))
+    if max_separacion is None:
+        max_separacion = max(2.0 * SEPARACION_MINIMA, 0.3 * float(min(imagen.shape)))
+    else:
+        max_separacion = float(max_separacion)
     mejor: tuple | None = None
     for _, theta, *_ in direcciones:
-        rhos_p, conteos_p, semianchuras = picos_de_rho(puntos, theta, percent=percent)
+        rhos_p, conteos_p, semianchuras = picos_de_rho(
+            puntos, theta, percent=percent, pesos=pesos, fusionar=fusionar
+        )
         thetas_p = np.full(rhos_p.shape, float(theta))
         pares = emparejar_orillas(
             rhos_p, thetas_p, conteos_p, todas=True, max_separacion=max_separacion
@@ -790,6 +870,10 @@ def mejor_direccion_trazos(
     puntos: np.ndarray,
     direcciones: list[tuple[float, float, int, int, float]],
     percent: float = 0.6,
+    *,
+    pesos: np.ndarray | None = None,
+    fusionar: bool = False,
+    max_separacion: float | None = None,
 ) -> tuple[float, np.ndarray, np.ndarray, np.ndarray, np.ndarray, list[tuple[int, int]], float] | None:
     """Como `mejor_direccion_trazo`, pero devuelve todos los trazos de la dirección ganadora.
 
@@ -802,10 +886,15 @@ def mejor_direccion_trazos(
     """
     imagen = np.asarray(imagen, dtype=float)
     mediana = float(np.median(imagen)) if imagen.size else 0.0
-    max_separacion = max(2.0 * SEPARACION_MINIMA, 0.3 * float(min(imagen.shape)))
+    if max_separacion is None:
+        max_separacion = max(2.0 * SEPARACION_MINIMA, 0.3 * float(min(imagen.shape)))
+    else:
+        max_separacion = float(max_separacion)
     mejor: tuple | None = None
     for _, theta, *_ in direcciones:
-        rhos_p, conteos_p, semianchuras = picos_de_rho(puntos, theta, percent=percent)
+        rhos_p, conteos_p, semianchuras = picos_de_rho(
+            puntos, theta, percent=percent, pesos=pesos, fusionar=fusionar
+        )
         thetas_p = np.full(rhos_p.shape, float(theta))
         pares = emparejar_orillas(
             rhos_p, thetas_p, conteos_p, todas=True, max_separacion=max_separacion
