@@ -36,6 +36,14 @@ from .circulo_robusto import (
     circulo_mc,
     circulo_robusto,
 )
+from .ajuste_circulo import (
+    METODO_LSC,
+    METODO_ROBUSTO,
+    METODOS_AJUSTE,
+    ResultadoAjusteCirculo,
+    ajustar_circulo,
+    comparar_ajustes,
+)
 from .medicion_circulo import (
     MedicionCirculo,
 )
@@ -55,6 +63,12 @@ __all__ = [
     "UMBRAL_CONDICION_NORMALIZADA",
     "circulo_mc",
     "circulo_robusto",
+    "METODO_LSC",
+    "METODO_ROBUSTO",
+    "METODOS_AJUSTE",
+    "ResultadoAjusteCirculo",
+    "ajustar_circulo",
+    "comparar_ajustes",
     "MedicionCirculo",
     "dist_p_recta",
     "euc_space",

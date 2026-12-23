@@ -41,6 +41,7 @@ ALIASES_ESPERADOS = [
     "aproxHough",
     "circleFilter",
     "LSC",
+    "AjusteCirculo",
     "HoughLineas",
     "LineaRobusta",
 ]

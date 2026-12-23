@@ -38,7 +38,7 @@ Desde `DetectedEdges` el pipeline se bifurca en dos ramas independientes:
 |---|-------|---------------|-----|
 | ⑦ | `Procesamiento/models/hough_circles.py` | `aproxHough` | Estimación de radio dominante y centro aproximado (Hough) |
 | ⑧ | `Ajustes/models/find_circle.py` | `circleFilter` | Filtrado de puntos en anillo ±10 px |
-| ⑨ | `Ajustes/models/circulo_simple.py` | `LSC` | Ajuste del círculo simple `(x, y, r)` por mínimos cuadrados |
+| ⑨ | `Ajustes/models/ajuste_circulo.py` | `ajustar_circulo` | Ajuste del círculo `(x, y, r)` con método seleccionable: `robusto` (oficial) o `lsc` para comparar |
 
 Los algoritmos se consumen **exclusivamente** a través de los aliases públicos de cada dominio (`from odin.Preprocesamiento import kernelSeparable`); nunca importando los módulos directamente.
 

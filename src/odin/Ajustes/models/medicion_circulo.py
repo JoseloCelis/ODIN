@@ -11,9 +11,10 @@ calidad, mientras la rama del círculo descartaba el radio ajustado y el `pv` qu
 Contrato:
   - Inmutable y validada: los invariantes se comprueban al construir, no al
     leer, para que un objeto construido no pueda estar en un estado imposible.
-  - Conserva los dos radios. Hoy se reporta el ajustado (S4); el de Hough queda
-    guardado porque es el que el operador venía viendo y porque permitirá
-    elegir cuál se reporta cuando `circulo_robusto` se cablee.
+  - Conserva los dos radios. Hoy se reporta el ajustado de la etapa ⑨ (S4),
+    que por defecto es el robusto `circulo_robusto` (método seleccionable,
+    issue #241); el de Hough queda guardado porque es el que el operador
+    venía viendo y porque permitirá elegir cuál se reporta.
   - `discrepancia_radios` es derivada: no es un campo, así que no puede
     contradecir a los dos radios que la originan.
   - `centro` y `puntos` se copian: sin la copia, mutar el arreglo de origen
@@ -56,8 +57,8 @@ class MedicionCirculo:
 
     Attributes:
         centro (np.ndarray): Centro ajustado `[x, y]` en píxeles.
-        radio_ajustado (float): Radio del ajuste por mínimos cuadrados
-            (`Circulo_simple`), el que se reporta hoy.
+        radio_ajustado (float): Radio del ajuste de la etapa ⑨ (hoy
+            `circulo_robusto`, método seleccionable), el que se reporta.
         radio_hough (float): Radio estimado por el acumulador de Hough, del que
             partió el anillo.
         pv (float): Error de pico a valle de los residuales del ajuste, en
