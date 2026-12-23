@@ -22,7 +22,12 @@ gi.require_version('Adw', '1')
 import numpy as np
 from gi.repository import Gio, GLib, Gtk
 
-from ..Procesamiento import EvidenciaGeometria, Geometria, clasificar_geometria
+from ..Procesamiento import (
+    EvidenciaGeometria,
+    Geometria,
+    clasificar_geometria,
+    elegir_umbral_trazos,
+)
 from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas, picos_de_rho
 from ..Ajustes import METODO_ROBUSTO, METODOS_AJUSTE, medir_trazo
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
@@ -374,7 +379,8 @@ class OdinController:
             with cronometro.etapa("③ LinearInterpolation"):
                 GNMaxS = self.NonMaxSup.LinearInterpolation(MG, Gx, Gy, Tetha)
             with cronometro.etapa("④ Otsu"):
-                uOtsu, _uRosin = self.Otsu.umbralRosinYOtsu(GNMaxS, histo=True)
+                uOtsu, uRosin = self.Otsu.umbralRosinYOtsu(GNMaxS, histo=True)
+                uTrazos, _metodoUmbral = elegir_umbral_trazos(uOtsu, uRosin)
             with cronometro.etapa("⑤ DobleThreshold"):
                 HighE, LowE = self.NonMaxSup.DobleThreshold(GNMaxS, uOtsu)
             with cronometro.etapa("⑥ Histéresis"):
@@ -442,7 +448,15 @@ class OdinController:
                 )
             else:
                 completado = self._rama_recta(
-                    DetectedEdges, Gx, Gy, MG, puntos_borde, plan, cronometro
+                    DetectedEdges,
+                    Gx,
+                    Gy,
+                    MG,
+                    puntos_borde,
+                    plan,
+                    cronometro,
+                    GNMaxS=GNMaxS,
+                    umbral_trazo=uTrazos,
                 )
 
             if completado:
@@ -739,13 +753,40 @@ class OdinController:
         puntos_borde: np.ndarray,
         plan: PlanGeometria,
         cronometro: CronometroEtapas | None = None,
+        GNMaxS: np.ndarray | None = None,
+        umbral_trazo: float | None = None,
     ) -> bool:
         """Etapas ⑩→⑪: Hough de rectas y ajuste robusto."""
         cronometro = cronometro or CronometroEtapas()
+        # Magnitud/NMS en ⑩–⑪: los puntos fuertes (GNMaxS >= umbral elegido)
+        # conservan su magnitud como peso de voto. En Excell Med1-7 el umbral
+        # automático es Rosin (0.1357) y descarta la cola de gradiente débil que
+        # inventaba picos de 5.9–8.7 px; la fusión por histéresis une los
+        # subpicos de una misma orilla. Sin máscara fuerte se conserva el camino
+        # histórico (y sus dobles de prueba).
+        pesos_trazo: np.ndarray | None = None
+        fusionar = False
+        if GNMaxS is not None and umbral_trazo is not None:
+            maximo_s = np.asarray(GNMaxS)
+            bordes = np.asarray(DetectedEdges)
+            mascara_fuerte = (bordes > 0) & (maximo_s >= float(umbral_trazo))
+            if np.any(mascara_fuerte):
+                puntos_fuertes = puntos_de_borde(mascara_fuerte)
+                ys_fuertes = puntos_fuertes[:, 1].astype(int)
+                xs_fuertes = puntos_fuertes[:, 0].astype(int)
+                pesos_trazo = maximo_s[ys_fuertes, xs_fuertes].astype(float)
+                puntos_borde = puntos_fuertes
+                fusionar = True
+
         with cronometro.etapa("⑩ Hough de rectas"):
-            direcciones = self.HoughLineas.direcciones_candidatas(
-                puntos_borde, DetectedEdges
-            )
+            if pesos_trazo is None:
+                direcciones = self.HoughLineas.direcciones_candidatas(
+                    puntos_borde, DetectedEdges
+                )
+            else:
+                direcciones = self.HoughLineas.direcciones_candidatas(
+                    puntos_borde, DetectedEdges, pesos=pesos_trazo
+                )
         if not direcciones:
             self._reportar_fallo(
                 plan, "La transformada de Hough no encontró rectas candidatas."
@@ -778,18 +819,38 @@ class OdinController:
         elegido: tuple | None = None
         with cronometro.etapa("⑪ Perfil de orillas"):
             for _, theta_d, _, _, _ in direcciones:
-                rhos_picos, conteos_picos, semianchuras = picos_de_rho(
-                    puntos_borde, theta_d
-                )
+                if fusionar:
+                    rhos_picos, conteos_picos, semianchuras = picos_de_rho(
+                        puntos_borde,
+                        theta_d,
+                        pesos=pesos_trazo,
+                        fusionar=True,
+                    )
+                else:
+                    rhos_picos, conteos_picos, semianchuras = picos_de_rho(
+                        puntos_borde, theta_d
+                    )
                 thetas_picos = np.full(rhos_picos.shape, theta_d)
                 pares = emparejar_orillas(rhos_picos, thetas_picos, conteos_picos)
                 if pares and elegido is None:
                     elegido = (theta_d, rhos_picos, thetas_picos, conteos_picos, semianchuras, [pares[0]])
 
         with cronometro.etapa("⑪ Selección de trazo por contraste"):
-            mejor = mejor_direccion_trazos(
-                self.current_image, puntos_refinados, direcciones
-            )
+            if fusionar:
+                mejor = mejor_direccion_trazos(
+                    self.current_image,
+                    puntos_refinados,
+                    direcciones,
+                    pesos=pesos_trazo,
+                    fusionar=True,
+                    max_separacion=float(
+                        np.hypot(*self.current_image.shape)
+                    ),
+                )
+            else:
+                mejor = mejor_direccion_trazos(
+                    self.current_image, puntos_refinados, direcciones
+                )
         if mejor is not None:
             theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares_elegidos, _contraste = mejor
             elegido = (theta, rhos_picos, thetas_picos, conteos_picos, semianchuras, pares_elegidos)
