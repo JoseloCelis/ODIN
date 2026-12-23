@@ -753,3 +753,63 @@ def test_direcciones_candidatas_vacia_sin_puntos():
     puntos = np.empty((0, 2), dtype=float)
 
     assert direcciones_candidatas(puntos, imagen) == []
+
+
+# ---------------------------------------------------------------------------
+# Votos ponderados por magnitud (T3)
+# ---------------------------------------------------------------------------
+
+def test_acumulador_lineas_pondera_los_votos_con_pesos():
+    """La suma del acumulador es la suma de pesos, no el número de puntos."""
+    alto, ancho = 200, 200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    puntos = np.vstack([
+        _recta_vertical(ancho, alto, 40, y0=10, y1=89),
+        _recta_vertical(ancho, alto, 140, y0=10, y1=89),
+    ])
+    pesos = np.concatenate([np.full(80, 0.25), np.full(80, 1.0)])
+
+    acumulador, _, _ = acumulador_lineas(puntos, imagen, pesos=pesos)
+
+    assert acumulador.sum() == pytest.approx((80 * 0.25 + 80 * 1.0) * NUM_THETAS)
+
+
+def test_hough_lineas_elige_la_recta_de_mayor_masa_ponderada():
+    alto, ancho = 200, 200
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    puntos = np.vstack([
+        _recta_vertical(ancho, alto, 40, y0=10, y1=89),
+        _recta_vertical(ancho, alto, 140, y0=10, y1=89),
+    ])
+    pesos = np.concatenate([np.full(80, 0.25), np.full(80, 1.0)])
+
+    rho, theta, _, masa, _ = hough_lineas(puntos, imagen, pesos=pesos)
+
+    assert rho == pytest.approx(140.0, abs=0.6)
+    assert theta == pytest.approx(0.0, abs=0.02)
+    assert masa == pytest.approx(80.0)
+
+
+def test_direcciones_candidatas_pondera_por_masa_con_pesos():
+    alto, ancho = 300, 300
+    imagen = np.zeros((alto, ancho), dtype=np.uint8)
+    horizontal_fuerte = _recta_horizontal(ancho, alto, 150, x0=20, x1=219)
+    vertical_debil = _recta_vertical(ancho, alto, 50, y0=20, y1=219)
+    puntos = np.vstack([horizontal_fuerte, vertical_debil])
+    pesos = np.concatenate([
+        np.full(horizontal_fuerte.shape[0], 1.0),
+        np.full(vertical_debil.shape[0], 0.75),
+    ])
+
+    direcciones = direcciones_candidatas(puntos, imagen, pesos=pesos)
+
+    assert len(direcciones) == 2
+    assert abs(np.degrees(direcciones[0][1])) == pytest.approx(90.0, abs=1.0)
+
+
+def test_hough_rechaza_pesos_de_longitud_distinta():
+    imagen = np.zeros((100, 100), dtype=np.uint8)
+    puntos = _recta_vertical(100, 100, 50)
+
+    with pytest.raises(ValueError):
+        hough_lineas(puntos, imagen, pesos=np.ones(3))

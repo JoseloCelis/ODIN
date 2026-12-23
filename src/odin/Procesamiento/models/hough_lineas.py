@@ -195,7 +195,23 @@ def _dispersion_angular(thetas: np.ndarray) -> float:
     return float(0.5 * np.sqrt(-2.0 * np.log(r)))
 
 
-def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _validar_pesos(pesos: np.ndarray | None, n: int) -> np.ndarray | None:
+    """Valida pesos por punto: vector `(N,)` finito y no negativo."""
+    if pesos is None:
+        return None
+    arr = np.asarray(pesos, dtype=float)
+    if arr.ndim != 1 or arr.shape[0] != n:
+        raise ValueError("hough_lineas:: pesos debe tener forma (N,)")
+    if not np.isfinite(arr).all() or np.any(arr < 0.0):
+        raise ValueError("hough_lineas:: pesos debe ser finito y no negativo")
+    return arr
+
+
+def acumulador_lineas(
+    puntos: np.ndarray,
+    imagen: np.ndarray,
+    pesos: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Construye el acumulador de Hough en el espacio (rho, theta).
 
     Parámetros:
@@ -203,22 +219,28 @@ def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarra
             de los puntos de borde.
         imagen (numpy.ndarray): Imagen 2D; solo se usa su forma para acotar
             el rango de rho con la diagonal.
+        pesos (numpy.ndarray | None): Vector `(N,)` con la magnitud/NMS de cada
+            punto. Si se da, cada voto pesa `pesos[i]` y el acumulador es float;
+            si se omite, cada voto pesa 1 y el acumulador es entero (contrato
+            histórico).
 
     Retorna:
-        acumulador (numpy.ndarray): Matriz `(4 * diag_len + 1, 361)` de enteros
-            con los votos por cada `(rho, theta)`.
+        acumulador (numpy.ndarray): Matriz `(4 * diag_len + 1, 361)` con los
+            votos por cada `(rho, theta)`; entera sin `pesos`, float con ellos.
         rhos (numpy.ndarray): Valores de rho de cada fila, de `-diag_len` a
             `diag_len` en paso de 0.5 px.
         thetas (numpy.ndarray): Valores de theta de cada columna, de `-pi/2` a
             `pi/2` en paso de `pi/360`.
     """
     puntos = _validar_puntos(puntos)
+    pesos = _validar_pesos(pesos, puntos.shape[0])
     alto, ancho = _dimensiones(imagen)
     diag_len = int(np.ceil(np.hypot(ancho, alto)))
     num_rho = 4 * diag_len + 1
     rhos = -diag_len + PASO_RHO * np.arange(num_rho, dtype=float)
     thetas = np.linspace(-np.pi / 2.0, np.pi / 2.0, NUM_THETAS)
-    acumulador = np.zeros((num_rho, NUM_THETAS), dtype=np.int64)
+    tipo = np.float64 if pesos is not None else np.int64
+    acumulador = np.zeros((num_rho, NUM_THETAS), dtype=tipo)
 
     if puntos.shape[0] == 0:
         return acumulador, rhos, thetas
@@ -247,7 +269,12 @@ def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarra
         idx_rho += 2 * diag_len
         np.clip(idx_rho, 0, num_rho - 1, out=idx_rho)
         idx_theta = np.broadcast_to(indice_theta, idx_rho.shape)
-        np.add.at(acumulador, (idx_rho, idx_theta), 1)
+        if pesos is None:
+            np.add.at(acumulador, (idx_rho, idx_theta), 1)
+        else:
+            bloque_pesos = pesos[inicio:inicio + BLOQUE_PUNTOS]
+            valores = np.broadcast_to(bloque_pesos[:, None], idx_rho.shape)
+            np.add.at(acumulador, (idx_rho, idx_theta), valores)
         # Libera el bloque antes del siguiente: evita que los temporales de
         # dos bloques convivan y eleven el pico.
         del rho_real, idx_rho
@@ -255,8 +282,13 @@ def acumulador_lineas(puntos: np.ndarray, imagen: np.ndarray) -> tuple[np.ndarra
     return acumulador, rhos, thetas
 
 
-def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCENT_MIN,
-                      max_dist_px: float = MAX_DIST_PX_MIN) -> CandidatasLineas:
+def candidatas_lineas(
+    puntos: np.ndarray,
+    imagen: np.ndarray,
+    percent: float = PERCENT_MIN,
+    max_dist_px: float = MAX_DIST_PX_MIN,
+    pesos: np.ndarray | None = None,
+) -> CandidatasLineas:
     """Agrupa los picos del acumulador y devuelve las candidatas coherentes.
 
     Divergencia deliberada con `houghLines.m` (decisión del usuario,
@@ -280,17 +312,22 @@ def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = P
             arrays `rhos`, `thetas`, `conteos`, `masas` y `desviaciones`.
     """
     percent, max_dist_px = _validar_parametros(percent, max_dist_px)
-    acumulador, rhos, thetas = acumulador_lineas(puntos, imagen)
+    if pesos is None:
+        acumulador, rhos, thetas = acumulador_lineas(puntos, imagen)
+        tipo_masa = np.int64
+    else:
+        acumulador, rhos, thetas = acumulador_lineas(puntos, imagen, pesos=pesos)
+        tipo_masa = np.float64
 
     vacio = CandidatasLineas(
         rhos=np.empty(0, dtype=float),
         thetas=np.empty(0, dtype=float),
         conteos=np.empty(0, dtype=np.int64),
-        masas=np.empty(0, dtype=np.int64),
+        masas=np.empty(0, dtype=tipo_masa),
         desviaciones=np.empty(0, dtype=float),
     )
-    maximo = int(acumulador.max())
-    if maximo == 0:
+    maximo = float(acumulador.max())
+    if maximo == 0.0:
         return vacio
 
     umbral = maximo * percent
@@ -330,7 +367,10 @@ def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = P
         # Dirección del pico más votado del grupo, no la media angular.
         thetas_c.append(float(thetas_pico[grupo][int(np.argmax(votos_pico[grupo]))]))
         conteo_c.append(int(grupo.size))
-        masa_c.append(int(votos_pico[grupo].sum()))
+        if pesos is None:
+            masa_c.append(int(votos_pico[grupo].sum()))
+        else:
+            masa_c.append(float(votos_pico[grupo].sum()))
         desviaciones.append(desv_rho)
 
     if not rhos_c:
@@ -339,7 +379,7 @@ def candidatas_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = P
         rhos=np.asarray(rhos_c, dtype=float),
         thetas=np.asarray(thetas_c, dtype=float),
         conteos=np.asarray(conteo_c, dtype=np.int64),
-        masas=np.asarray(masa_c, dtype=np.int64),
+        masas=np.asarray(masa_c, dtype=tipo_masa),
         desviaciones=np.asarray(desviaciones, dtype=float),
     )
 
@@ -369,7 +409,13 @@ def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> Candidatas
     rhos = np.asarray(candidatas.rhos, dtype=float)
     thetas = np.asarray(candidatas.thetas, dtype=float)
     conteo_picos = np.asarray(candidatas.conteos, dtype=np.int64)
-    masa_votos = np.asarray(candidatas.masas, dtype=np.int64)
+    masas_originales = np.asarray(candidatas.masas)
+    tipo_masa = (
+        np.float64
+        if np.issubdtype(masas_originales.dtype, np.floating)
+        else np.int64
+    )
+    masa_votos = np.asarray(masas_originales, dtype=tipo_masa)
     desviaciones = np.asarray(candidatas.desviaciones, dtype=float)
     sigma = float(sigma)
 
@@ -398,14 +444,17 @@ def reducir_candidatas(candidatas: CandidatasLineas, sigma: float) -> Candidatas
     rhos_r = np.empty(len(grupos), dtype=float)
     thetas_r = np.empty(len(grupos), dtype=float)
     conteo_r = np.empty(len(grupos), dtype=np.int64)
-    masa_r = np.empty(len(grupos), dtype=np.int64)
+    masa_r = np.empty(len(grupos), dtype=tipo_masa)
     desviaciones_r = np.empty(len(grupos), dtype=float)
     for i, grupo in enumerate(grupos):
         rhos_r[i] = rhos[grupo].mean()
         # Dirección de la candidata más votada del grupo, no la media angular.
         thetas_r[i] = thetas[grupo][int(np.argmax(masa_votos[grupo]))]
         conteo_r[i] = int(conteo_picos[grupo].sum())
-        masa_r[i] = int(masa_votos[grupo].sum())
+        if tipo_masa is np.int64:
+            masa_r[i] = int(masa_votos[grupo].sum())
+        else:
+            masa_r[i] = float(masa_votos[grupo].sum())
         desviaciones_r[i] = (
             float(desviaciones[grupo][0])
             if grupo.size == 1
@@ -428,7 +477,8 @@ def direcciones_candidatas(
     max_dist_px: float = MAX_DIST_PX_MIN,
     max_direcciones: int = 3,
     separacion_min: float = np.pi / 12.0,
-) -> list[tuple[float, float, int, int, float]]:
+    pesos: np.ndarray | None = None,
+) -> list[tuple[float, float, int, int | float, float]]:
     """Las mejores candidatas con direcciones mutuamente separadas, por masa.
 
     La dirección del trazo no siempre es la estructura dominante del Hough: en
@@ -451,7 +501,12 @@ def direcciones_candidatas(
         Lista de tuplas `(rho, theta, conteo_picos, masa_votos, desviacion)`,
         ordenadas por masa descendente. Vacía si no hay candidatas.
     """
-    candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
+    if pesos is None:
+        candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
+    else:
+        candidatas = candidatas_lineas(
+            puntos, imagen, percent, max_dist_px, pesos=pesos
+        )
     if candidatas.rhos.size == 0:
         return []
 
@@ -459,7 +514,8 @@ def direcciones_candidatas(
     fusionadas = reducir_candidatas(candidatas, sigma)
 
     orden = np.argsort(-fusionadas.masas, kind="stable")
-    resultado: list[tuple[float, float, int, int, float]] = []
+    resultado: list[tuple[float, float, int, int | float, float]] = []
+    masa_es_float = np.issubdtype(fusionadas.masas.dtype, np.floating)
     for i in orden.tolist():
         theta = float(fusionadas.thetas[i])
         if any(
@@ -467,12 +523,17 @@ def direcciones_candidatas(
             for _, t, _, _, _ in resultado
         ):
             continue
+        masa = (
+            float(fusionadas.masas[i])
+            if masa_es_float
+            else int(fusionadas.masas[i])
+        )
         resultado.append(
             (
                 float(fusionadas.rhos[i]),
                 theta,
                 int(fusionadas.conteos[i]),
-                int(fusionadas.masas[i]),
+                masa,
                 float(fusionadas.desviaciones[i]),
             )
         )
@@ -481,8 +542,13 @@ def direcciones_candidatas(
     return resultado
 
 
-def hough_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCENT_MIN,
-                 max_dist_px: float = MAX_DIST_PX_MIN) -> tuple[float, float, int, int, float] | None:
+def hough_lineas(
+    puntos: np.ndarray,
+    imagen: np.ndarray,
+    percent: float = PERCENT_MIN,
+    max_dist_px: float = MAX_DIST_PX_MIN,
+    pesos: np.ndarray | None = None,
+) -> tuple[float, float, int, int | float, float] | None:
     """Devuelve la recta candidata con mayor masa de votos.
 
     Parámetros:
@@ -497,7 +563,12 @@ def hough_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCEN
         con mayor masa de votos; en empate, la de más picos agrupados. `None`
         si no hay puntos o ninguna celda supera el umbral.
     """
-    candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
+    if pesos is None:
+        candidatas = candidatas_lineas(puntos, imagen, percent, max_dist_px)
+    else:
+        candidatas = candidatas_lineas(
+            puntos, imagen, percent, max_dist_px, pesos=pesos
+        )
     if candidatas.rhos.size == 0:
         return None
 
@@ -512,10 +583,15 @@ def hough_lineas(puntos: np.ndarray, imagen: np.ndarray, percent: float = PERCEN
     orden = np.lexsort((-fusionadas.conteos, -fusionadas.masas))
     indice = int(orden[0])
 
+    masa = (
+        float(fusionadas.masas[indice])
+        if np.issubdtype(fusionadas.masas.dtype, np.floating)
+        else int(fusionadas.masas[indice])
+    )
     return (
         float(fusionadas.rhos[indice]),
         float(fusionadas.thetas[indice]),
         int(fusionadas.conteos[indice]),
-        int(fusionadas.masas[indice]),
+        masa,
         float(fusionadas.desviaciones[indice]),
     )
