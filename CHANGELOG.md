@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/JoseloCelis/ODIN/compare/v0.19.0...v0.20.0) (2026-12-23)
+
+
+### Features
+
+* **ajustes:** usar circulo_robusto en la medición de círculo ⑨ con método seleccionable ([#241](https://github.com/JoseloCelis/ODIN/issues/241)) ([#243](https://github.com/JoseloCelis/ODIN/issues/243)) ([2f7781a](https://github.com/JoseloCelis/ODIN/commit/2f7781ae65e65478083c354545001be0678e191a))
+
 ## [0.19.0](https://github.com/JoseloCelis/ODIN/compare/v0.18.0...v0.19.0) (2026-12-23)
 
 
