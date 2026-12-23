@@ -23,7 +23,13 @@ import numpy as np
 import pytest
 from gi.repository import GdkPixbuf
 
-from src.odin.Ajustes import MedicionCirculo, MedicionTrazo
+from src.odin.Ajustes import (
+    METODO_LSC,
+    METODO_ROBUSTO,
+    MedicionCirculo,
+    MedicionTrazo,
+    ResultadoAjusteCirculo,
+)
 from src.odin.Ajustes.models import cobertura_angular
 from src.odin.Procesamiento import EvidenciaGeometria, Geometria, UMBRAL_AMBIGUEDAD
 from src.odin.controllers import main_controller
@@ -182,6 +188,14 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
 
     handle = Mock()
 
+    # Cuadrado de 4 puntos alrededor del centro del ajuste (1, 2):
+    # su hueco es 90° con el centro del ajuste y 290° con el ancla
+    # de Hough (5, 5), así que la cobertura guardada se puede
+    # discriminar por el marco en que se calcula.
+    puntos_anillo = np.array(
+        [[1.0, -1.0], [4.0, 2.0], [1.0, 5.0], [-2.0, 2.0]]
+    )
+
     modulos: dict[str, Mock] = {
         "kernelSeparable": Mock(
             DerivGauss=Mock(return_value=(np.zeros((12, 12)), np.zeros((12, 12))))
@@ -204,18 +218,21 @@ def _modulos_falsos() -> tuple[dict[str, Mock], Mock, np.ndarray]:
             UMBRAL_AMBIGUEDAD=0.5,
         ),
         "circleFilter": Mock(
-            # Cuadrado de 4 puntos alrededor del centro del ajuste (1, 2):
-            # su hueco es 90° con el centro del ajuste y 290° con el ancla
-            # de Hough (5, 5), así que la cobertura guardada se puede
-            # discriminar por el marco en que se calcula.
-            find_circle=Mock(
-                return_value=np.array(
-                    [[1.0, -1.0], [4.0, 2.0], [1.0, 5.0], [-2.0, 2.0]]
-                )
-            ),
+            find_circle=Mock(return_value=puntos_anillo),
             validar_anillo=Mock(return_value=(True, "")),
         ),
         "LSC": Mock(Circulo_simple=Mock(return_value=(1.0, 2.0, 10.0, 0.0))),
+        "AjusteCirculo": Mock(
+            ajustar_circulo=Mock(
+                return_value=ResultadoAjusteCirculo(
+                    centro_x=1.0,
+                    centro_y=2.0,
+                    radio=10.0,
+                    pv=0.0,
+                    puntos_aceptados=puntos_anillo.copy(),
+                )
+            )
+        ),
         "HoughLineas": Mock(
             direcciones_candidatas=Mock(return_value=[(5.0, 0.1, 3, 10, 0.5)])
         ),
@@ -620,7 +637,7 @@ def test_s15_sin_radio_dominante_no_se_mide(monkeypatch):
     _titulo, mensaje, es_error = ventana.alertas[0]
     assert es_error is True
     assert "radio dominante" in mensaje
-    modulos["LSC"].Circulo_simple.assert_not_called()
+    modulos["AjusteCirculo"].ajustar_circulo.assert_not_called()
     assert controlador.ultima_medicion is None
     assert ventana.btn_procesar.sensitive is True
 
@@ -638,13 +655,14 @@ def test_s15_el_radio_declarado_por_el_operador_no_se_rechaza(monkeypatch):
     controlador._tarea_pesada_computacional()
 
     modulos["aproxHough"].estimar_radio_dominante.assert_not_called()
-    modulos["LSC"].Circulo_simple.assert_called_once()
+    assert controlador.metodo_ajuste_circulo == METODO_ROBUSTO
+    modulos["AjusteCirculo"].ajustar_circulo.assert_called_once()
     assert ventana.exitos == 1
 
 
 def test_criterio_4_circulo_ejecuta_las_etapas_7_8_9(monkeypatch):
     ventana = _FakeVentana()
-    controlador, modulos, _bordes = _controlador(ventana)
+    controlador, modulos, bordes = _controlador(ventana)
     _instalar_idle_sincrono(monkeypatch)
 
     controlador.establecer_geometria(0)  # Círculo
@@ -658,9 +676,45 @@ def test_criterio_4_circulo_ejecuta_las_etapas_7_8_9(monkeypatch):
 
     modulos["aproxHough"].hough_circles_vectorizado.assert_called_once()
     modulos["circleFilter"].find_circle.assert_called_once()
-    modulos["LSC"].Circulo_simple.assert_called_once()
+    modulos["AjusteCirculo"].ajustar_circulo.assert_called_once()
+    metodo, iniciales, totales = (
+        modulos["AjusteCirculo"].ajustar_circulo.call_args.args
+    )
+    assert metodo == METODO_ROBUSTO
+    np.testing.assert_array_equal(
+        iniciales, modulos["circleFilter"].find_circle.return_value
+    )
+    np.testing.assert_array_equal(
+        totales, np.argwhere(bordes > 0)[:, ::-1].astype(float)
+    )
+    modulos["LSC"].Circulo_simple.assert_not_called()
     modulos["HoughLineas"].direcciones_candidatas.assert_not_called()
     assert ventana.exitos == 1
+
+
+def test_metodo_de_ajuste_lsc_es_seleccionable(monkeypatch):
+    ventana = _FakeVentana()
+    controlador, modulos, _bordes = _controlador(ventana)
+    _instalar_idle_sincrono(monkeypatch)
+
+    controlador.establecer_metodo_ajuste(METODO_LSC)
+    controlador.establecer_geometria(0)  # Círculo
+
+    controlador._tarea_pesada_computacional()
+
+    metodo = modulos["AjusteCirculo"].ajustar_circulo.call_args.args[0]
+    assert metodo == METODO_LSC
+    assert ventana.exitos == 1
+
+
+def test_establecer_metodo_de_ajuste_rechaza_desconocido():
+    ventana = _FakeVentana()
+    controlador, _modulos, _bordes = _controlador(ventana)
+
+    with pytest.raises(ValueError, match="método de ajuste de círculo"):
+        controlador.establecer_metodo_ajuste("kasa-inventado")
+
+    assert controlador.metodo_ajuste_circulo == METODO_ROBUSTO
 
 
 def test_t3_trazo_delgado_usa_fallback_linea_unica(monkeypatch):
@@ -1217,7 +1271,7 @@ def test_184_la_rama_del_circulo_registra_las_etapas_y_el_total(
         "⑦ Barrido de radio",
         "⑦ Acumulador de centros",
         "⑧ Anillo",
-        "⑨ Ajuste LSC",
+        "⑨ Ajuste de círculo",
     ):
         assert etapa in linea, etapa
     assert "total" in linea

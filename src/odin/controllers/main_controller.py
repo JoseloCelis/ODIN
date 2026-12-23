@@ -24,7 +24,7 @@ from gi.repository import Gio, GLib, Gtk
 
 from ..Procesamiento import EvidenciaGeometria, Geometria, clasificar_geometria
 from ..Procesamiento import emparejar_orillas, asignar_puntos_a_orillas, picos_de_rho
-from ..Ajustes import medir_trazo
+from ..Ajustes import METODO_ROBUSTO, METODOS_AJUSTE, medir_trazo
 from ..Ajustes.models import MedicionCirculo, MedicionTrazo, cobertura_angular
 from ..utils.recorte import Recorte
 from ..utils.tiempos import CronometroEtapas
@@ -155,6 +155,10 @@ class OdinController:
     ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
     ultimas_mediciones: list[MedicionCirculo | MedicionTrazo] = []
     ultima_procedencia: Procedencia | None = None
+    # Método de la etapa ⑨ (issue #241): `robusto` es el oficial; `lsc` queda
+    # seleccionable para comparar. Declarado en la clase para los dobles que
+    # construyen el controlador sin `__init__`.
+    metodo_ajuste_circulo: str = METODO_ROBUSTO
 
     def __init__(self, bootstrap_result: BootstrapResult, logger: Any, main_window: OdinMainWindow) -> None:
         self.bootstrap_result = bootstrap_result
@@ -174,6 +178,7 @@ class OdinController:
         self.aproxHough = preproc["aproxHough"]
         self.circleFilter = preproc["circleFilter"]
         self.LSC = preproc["LSC"]
+        self.AjusteCirculo = preproc["AjusteCirculo"]
         self.HoughLineas = preproc["HoughLineas"]
         self.LineaRobusta = preproc["LineaRobusta"]
         self.handle = handle_mod
@@ -185,6 +190,8 @@ class OdinController:
         self._actualizando_diametro = False
         # Selector de geometría (T5): `None` es automático.
         self.geometria_seleccionada: Geometria | None = None
+        # Selector del ajuste de círculo (⑨): `robusto` por defecto (#241).
+        self.metodo_ajuste_circulo: str = METODO_ROBUSTO
         # Última medición realizada (T4-T5): para el export desde la UI.
         self.ultima_medicion: MedicionCirculo | MedicionTrazo | None = None
         # Todas las mediciones de la última corrida (#237): con la rama recta
@@ -430,7 +437,9 @@ class OdinController:
 
             # Criterio 4: las dos geometrías son ramas del mismo selector.
             if plan.geometria is Geometria.CIRCULO:
-                completado = self._rama_circulo(DetectedEdges, plan, cronometro)
+                completado = self._rama_circulo(
+                    DetectedEdges, plan, cronometro, puntos_borde
+                )
             else:
                 completado = self._rama_recta(
                     DetectedEdges, Gx, Gy, MG, puntos_borde, plan, cronometro
@@ -461,6 +470,24 @@ class OdinController:
         deja la decisión al clasificador.
         """
         self.geometria_seleccionada = GEOMETRIA_POR_OPCION[indice]
+
+    def establecer_metodo_ajuste(self, metodo: str) -> None:
+        """Elige el método de ajuste de la etapa ⑨ (`robusto` por defecto).
+
+        La rama del círculo lee `self.metodo_ajuste_circulo` en cada corrida,
+        así que cambiar de método no toca las etapas ⑦→⑧; `lsc` sigue
+        disponible para comparar contra el oficial (#241).
+
+        Raises:
+            ValueError: si `metodo` no es uno de `METODOS_AJUSTE`.
+        """
+        if metodo not in METODOS_AJUSTE:
+            disponibles = ", ".join(METODOS_AJUSTE)
+            raise ValueError(
+                f"método de ajuste de círculo desconocido: {metodo!r}; "
+                f"disponibles: {disponibles}"
+            )
+        self.metodo_ajuste_circulo = metodo
 
     def _decidir_plan(
         self, puntos_borde: np.ndarray
@@ -540,9 +567,17 @@ class OdinController:
         DetectedEdges: np.ndarray,
         plan: PlanGeometria,
         cronometro: CronometroEtapas | None = None,
+        puntos_borde: np.ndarray | None = None,
     ) -> bool:
-        """Etapas ⑦→⑧→⑨: centro aproximado, anillo y ajuste de círculo."""
+        """Etapas ⑦→⑧→⑨: centro aproximado, anillo y ajuste de círculo.
+
+        `puntos_borde` son todos los bordes del recorte; el ajuste robusto de
+        la etapa ⑨ los necesita para podar. La corrida ya los calculó para el
+        clasificador y los pasa; si faltan, se recomputan aquí.
+        """
         cronometro = cronometro or CronometroEtapas()
+        if puntos_borde is None:
+            puntos_borde = puntos_de_borde(DetectedEdges)
         alto, ancho = DetectedEdges.shape[:2]
         r0 = min(alto, ancho) / 2
         with cronometro.etapa("⑦ Barrido de radio"):
@@ -616,8 +651,17 @@ class OdinController:
                 )
                 return False
 
-        with cronometro.etapa("⑨ Ajuste LSC"):
-            x, y, radio_ajustado, pv = self.LSC.Circulo_simple(puntosFiltrados)
+        with cronometro.etapa("⑨ Ajuste de círculo"):
+            # El método es seleccionable (issue #241): `robusto` por defecto,
+            # `lsc` disponible para comparar. El anillo (⑧) aporta el
+            # subconjunto inicial y todos los bordes alimentan la poda.
+            ajuste = self.AjusteCirculo.ajustar_circulo(
+                self.metodo_ajuste_circulo, puntosFiltrados, puntos_borde
+            )
+            x = float(ajuste.centro_x)
+            y = float(ajuste.centro_y)
+            radio_ajustado = float(ajuste.radio)
+            pv = float(ajuste.pv)
 
             # T5: ya no descartamos el radio ajustado ni el pv. La cobertura se
             # calcula con el centro del ajuste —el que se guarda— y con los
