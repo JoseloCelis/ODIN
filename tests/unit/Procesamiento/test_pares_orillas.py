@@ -9,6 +9,7 @@ from src.odin.Procesamiento.models.pares_orillas import (
     asignar_puntos_a_orillas,
     distancias_perpendiculares,
     emparejar_orillas,
+    intensidad_interior,
     picos_de_rho,
 )
 
@@ -171,7 +172,8 @@ def test_asignar_rechaza_par_fuera_de_rango():
 
 
 # ---------------------------------------------------------------------------
-# Selección de trazo: la matriz de distancias se calcula UNA vez (T4)
+# Regresión: sin OOM (S2a) — distancias_perpendiculares no debe llamarse desde
+# las rutas de selección/asignación.
 # ---------------------------------------------------------------------------
 
 def _escena_franja_oscura():
@@ -188,46 +190,77 @@ def _escena_franja_oscura():
     return imagen, puntos, rhos, thetas
 
 
-def test_seleccionar_trazo_calcula_distancias_una_sola_vez(monkeypatch):
-    """Con K pares, `distancias_perpendiculares` se llama 1 vez, no K (T4).
+def test_seleccionar_trazo_no_llama_distancias_perpendiculares(monkeypatch):
+    """S2a: `distancias_perpendiculares` NO se llama desde `seleccionar_trazo_por_intensidad`.
 
-    Antes recalculaba la matriz (N, K) por par: con 270 pares y 733k puntos en
-    Imag0000.bmp eran 469 s en la etapa ⑪.
+    La matriz (733393, 2370) ocupa 13.9 GB en Imag0000.bmp (issue #248); el fix
+    evita materializarla. El contrato: las funciones reciben calculan mas_cercana
+    y proyeccion bajo demanda, sin formar la matriz completa.
     """
     import src.odin.Procesamiento.models.pares_orillas as modulo
+    from src.odin.Procesamiento.models.pares_orillas import (
+        seleccionar_trazo_por_intensidad,
+        seleccionar_trazos_por_intensidad,
+        intensidad_interior,
+        mejor_direccion_trazo,
+        mejor_direccion_trazos,
+    )
 
-    imagen, puntos, rhos, thetas = _escena_franja_oscura()
-    # Varias orillas paralelas -> varios pares que evaluar.
+    # 100 filas: con 60, max_separacion (0,3·60 = 18 px) excluye el par a 20 px
+    # y mejor_direccion_trazo devolvería None aunque el fix sea correcto.
+    imagen = np.full((100, 200), 200.0)
+    imagen[:, 50:71] = 50.0  # franja oscura
+    ys = np.arange(5, 95, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 50.0), ys]),
+        np.column_stack([np.full(ys.size, 70.0), ys]),
+    ])
     rhos = np.array([50.0, 70.0, 90.0, 110.0])
     thetas = np.zeros(4)
     pares = [(0, 1), (1, 2), (2, 3)]
 
-    llamadas = []
-    original = modulo.distancias_perpendiculares
+    # Monkeypatch: si se llama a distancias_perpendiculares, falla con AssertionError.
+    def falla_si_se_llama(p, r, t):
+        raise AssertionError("distancias_perpendiculares no debe llamarse")
 
-    def espia(p, r, t):
-        llamadas.append(1)
-        return original(p, r, t)
+    monkeypatch.setattr(modulo, "distancias_perpendiculares", falla_si_se_llama)
 
-    monkeypatch.setattr(modulo, "distancias_perpendiculares", espia)
-    resultado = modulo.seleccionar_trazo_por_intensidad(
+    # Todas las funciones deben funcionar sin llamarla
+    resultado = seleccionar_trazo_por_intensidad(
         imagen, puntos, rhos, thetas, pares
     )
+    assert resultado == (0, 1)
 
-    assert llamadas == [1], f"se llamó {len(llamadas)} veces, esperado 1"
-    assert resultado == (0, 1)  # la franja oscura es el trazo
+    # También para selección múltiple
+    elegidos = seleccionar_trazos_por_intensidad(
+        imagen, puntos, rhos, thetas, pares
+    )
+    assert elegidos == [(0, 1)]
+
+    # intensidad_interior con distancias=None
+    inter = intensidad_interior(
+        imagen, puntos, rhos, thetas, (0, 1)
+    )
+    assert np.isfinite(inter)
+
+    # mejor_direccion_trazo
+    direcciones = [(100.0, 0.0, 60, 60, 0.0)]
+    mejor = mejor_direccion_trazo(imagen, puntos, direcciones)
+    assert mejor is not None
+
+    # mejor_direccion_trazos
+    mejores = mejor_direccion_trazos(imagen, puntos, direcciones)
+    assert mejores is not None
 
 
 def test_intensidad_interior_acepta_distancias_precalculadas():
     """Pasar la matriz ya calculada da el mismo resultado que calcularla dentro."""
-    import src.odin.Procesamiento.models.pares_orillas as modulo
-
     imagen, puntos, rhos, thetas = _escena_franja_oscura()
     par = (0, 1)
 
-    dentro = modulo.intensidad_interior(imagen, puntos, rhos, thetas, par)
-    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
-    afuera = modulo.intensidad_interior(
+    dentro = intensidad_interior(imagen, puntos, rhos, thetas, par)
+    distancias = distancias_perpendiculares(puntos, rhos, thetas)
+    afuera = intensidad_interior(
         imagen, puntos, rhos, thetas, par, distancias=distancias
     )
 
@@ -236,11 +269,9 @@ def test_intensidad_interior_acepta_distancias_precalculadas():
 
 
 def test_intensidad_interior_rechaza_distancias_de_forma_mala():
-    import src.odin.Procesamiento.models.pares_orillas as modulo
-
     imagen, puntos, rhos, thetas = _escena_franja_oscura()
     with pytest.raises(ValueError):
-        modulo.intensidad_interior(
+        intensidad_interior(
             imagen, puntos, rhos, thetas, (0, 1),
             distancias=np.zeros((3, 3)),
         )
@@ -435,3 +466,202 @@ def test_mejor_direccion_trazos_propaga_pesos_y_fusion():
     assert len(rhos) == 2
     assert pares == [(0, 1)]
     assert abs(abs(rhos[1] - rhos[0]) - 50.0) <= 1.0
+
+
+# ---------------------------------------------------------------------------
+# Igualdad exacta (S2b): _asignar_mas_cercana == np.argmin(distancias, axis=1)
+# ---------------------------------------------------------------------------
+
+def test_asignar_mas_cercana_theta_unico_ordenado():
+    """S2b: theta único con rhos ordenados → igualdad exacta con np.argmin."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    # Rhos ordenados ascendente
+    rhos = np.array([10.0, 20.0, 30.0, 40.0])
+    thetas = np.zeros(4)
+    # Puntos distribuidos uniformemente
+    puntos = np.array([[15.0, 0.0], [25.0, 0.0], [35.0, 0.0], [45.0, 0.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+
+
+def test_asignar_mas_cercana_theta_unico_desordenado():
+    """S2b: theta único con rhos desordenados → igualdad exacta con np.argmin."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    # Rhos desordenados
+    rhos = np.array([40.0, 10.0, 30.0, 20.0])
+    thetas = np.zeros(4)
+    puntos = np.array([[15.0, 0.0], [25.0, 0.0], [35.0, 0.0], [45.0, 0.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+
+
+def test_asignar_mas_cercana_empate_equidistante():
+    """S2b: empate exacto (rhos [10,20] y punto en x=15) → menor índice original."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    # Punto equidistante a x=10 y x=20 (a 5 de cada uno)
+    rhos = np.array([10.0, 20.0])
+    thetas = np.zeros(2)
+    puntos = np.array([[15.0, 0.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+    # El empate debe resolverse favoreciendo el índice menor
+    assert mas_cercana[0] == 0  # no 1
+
+
+def test_asignar_mas_cercana_rhos_repetidos():
+    """S2b: rhos repetidos → índice original mínimo de la corrida."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    # Rhos con valores repetidos
+    rhos = np.array([10.0, 10.0, 20.0, 20.0])
+    thetas = np.zeros(4)
+    puntos = np.array([[5.0, 0.0], [15.0, 0.0], [25.0, 0.0], [35.0, 0.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+
+
+def test_asignar_mas_cercana_k_igual_1():
+    """S2b: K=1 → siempre 0."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    rhos = np.array([15.0])
+    thetas = np.zeros(1)
+    puntos = np.array([[5.0, 0.0], [25.0, 0.0], [35.0, 0.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+    assert np.all(mas_cercana == 0)
+
+
+def test_asignar_mas_cercana_n_igual_0():
+    """S2b: N=0 → arreglo vacío sin excepción."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    rhos = np.array([10.0, 20.0])
+    thetas = np.zeros(2)
+    puntos = np.empty((0, 2), dtype=float)
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    assert np.array_equal(mas_cercana, argmin)
+    assert mas_cercana.size == 0
+
+
+# ---------------------------------------------------------------------------
+# Thetas mezclados (S2b): igualdad exacta con bloques
+# ---------------------------------------------------------------------------
+
+def test_asignar_mas_cercana_thetas_mezclados():
+    """S2b: thetas mezclados → igualdad exacta (argmin por bloques)."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    # Thetas distintos: [0, pi/4, 0, pi/4]
+    thetas = np.array([0.0, np.pi/4, 0.0, np.pi/4])
+    rhos = np.array([10.0, 10.0, 20.0, 20.0])
+    puntos = np.array([[5.0, 0.0], [5.0, 5.0], [15.0, 0.0], [15.0, 5.0]])
+
+    mas_cercana, _ = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    argmin = np.argmin(distancias, axis=1)
+
+    # Por bloques el argmin es exacto: cada fila coincide con la matriz completa.
+    assert np.array_equal(mas_cercana, argmin)
+
+
+def test_asignar_mas_cercana_k_0():
+    """S2b: K=0 → resultados vacíos sin excepción."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    rhos = np.array([])
+    thetas = np.array([])
+    puntos = np.array([[5.0, 0.0], [15.0, 0.0]])
+
+    mas_cercana, proyeccion = modulo._asignar_mas_cercana(puntos, rhos, thetas)
+    assert mas_cercana.size == 0
+    assert proyeccion is None
+
+
+# ---------------------------------------------------------------------------
+# Igualdad con y sin matriz (S2c): asignar_puntos_a_orillas e intensidad_interior
+# ---------------------------------------------------------------------------
+
+def test_asignar_puntos_con_y_sin_matriz():
+    """S2c: `asignar_puntos_a_orillas` con distancias dada vs sin distancias → mismas máscaras."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen = np.full((60, 200), 200.0)
+    imagen[:, 50:71] = 50.0
+    ys = np.arange(5, 55, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 50.0), ys]),
+        np.column_stack([np.full(ys.size, 70.0), ys]),
+    ])
+    rhos = np.array([50.0, 70.0])
+    thetas = np.zeros(2)
+    par = (0, 1)
+
+    # Sin distancias precalculadas
+    masc_a_sin, masc_b_sin = asignar_puntos_a_orillas(
+        puntos, rhos, thetas, par, distancias=None
+    )
+
+    # Con distancias precalculadas
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    masc_a_con, masc_b_con = asignar_puntos_a_orillas(
+        puntos, rhos, thetas, par, distancias=distancias
+    )
+
+    assert np.array_equal(masc_a_sin, masc_a_con)
+    assert np.array_equal(masc_b_sin, masc_b_con)
+
+
+def test_intensidad_interior_con_y_sin_matriz():
+    """S2c: `intensidad_interior` con distancias dada vs sin distancias → mismo resultado."""
+    import src.odin.Procesamiento.models.pares_orillas as modulo
+
+    imagen = np.full((60, 200), 200.0)
+    imagen[:, 50:71] = 50.0
+    ys = np.arange(5, 55, dtype=float)
+    puntos = np.vstack([
+        np.column_stack([np.full(ys.size, 50.0), ys]),
+        np.column_stack([np.full(ys.size, 70.0), ys]),
+    ])
+    rhos = np.array([50.0, 70.0])
+    thetas = np.zeros(2)
+    par = (0, 1)
+
+    # Sin distancias precalculadas
+    interior_sin = intensidad_interior(imagen, puntos, rhos, thetas, par, distancias=None)
+
+    # Con distancias precalculadas
+    distancias = modulo.distancias_perpendiculares(puntos, rhos, thetas)
+    interior_con = intensidad_interior(
+        imagen, puntos, rhos, thetas, par, distancias=distancias
+    )
+
+    assert interior_sin == pytest.approx(interior_con)
+    assert interior_sin == pytest.approx(50.0)
