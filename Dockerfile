@@ -33,7 +33,7 @@ RUN apt-get update && apt-get install -y python-is-python3\
 # Utilidades adicionales
     git\
     gvfs gvfs-backends \
-    fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji\
+    fonts-noto-core fonts-dejavu-core fonts-noto-color-emoji fonts-adobe-sourcesans3 \
     libnotify-bin \
     #ca-certificates \ 
     #&& python3 -m pip install --no-cache-dir git+https://github.com/pygobject/pygobject-stubs.git \

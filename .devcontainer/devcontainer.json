@@ -12,7 +12,6 @@
     "PULSE_SERVER": "${localEnv:PULSE_SERVER}",
     // Grafica NVIDIA  "LD_LIBRARY_PATH": "/usr/lib/wsl/lib",
     "GDK_BACKEND": "wayland,x11",
-    "GTK_THEME": "Adwaita:dark",
     "GTK_A11Y": "none",
     "GTK_USE_PORTAL": "0",
     "GIO_USE_PORTALS": "0",
