@@ -63,6 +63,14 @@ _CSS_TEMA_OSCURO = b'''
     --sidebar-fg-color: #FFFFFF;
     --card-bg-color: #2E2E2E;
     --card-fg-color: #FFFFFF;
+    --font-family-ui: "Source Sans 3", "Source Sans Pro", system-ui, sans-serif;
+    --font-size-ui: 14px;
+    --font-size-body: 13px;
+}
+
+window {
+    font-family: var(--font-family-ui);
+    font-size: var(--font-size-body);
 }
 
 .odin-titulo-header {
@@ -172,6 +180,16 @@ button.suggested-action:hover {
     padding-bottom: 2px;
 }
 
+.odin-sidebar row.action > box.header > box.title > label.title,
+.odin-sidebar row.spin > box.header > box.title > label.title {
+    font-size: var(--font-size-ui);
+}
+
+.odin-sidebar row.action > box.header > box.title > label.subtitle,
+.odin-sidebar row.spin > box.header > box.title > label.subtitle {
+    font-size: 12px;
+}
+
 .odin-sidebar row checkbutton {
     margin-top: 0;
     margin-bottom: 0;
@@ -206,6 +224,7 @@ button.suggested-action:hover {
     background-color: #3584E4;
     color: #FFFFFF;
     border-radius: 6px;
+    font-size: var(--font-size-ui);
     font-weight: 600;
     padding: 6px 16px;
 }
