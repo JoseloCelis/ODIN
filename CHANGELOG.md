@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.22.0](https://github.com/JoseloCelis/ODIN/compare/v0.21.0...v0.22.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** aplicar Source Sans 3 y tamaños tipográficos ([#250](https://github.com/JoseloCelis/ODIN/issues/250)) ([#251](https://github.com/JoseloCelis/ODIN/issues/251)) ([865d171](https://github.com/JoseloCelis/ODIN/commit/865d1711706cc111b669e7514631588be78db11c))
+
+
+### Bug Fixes
+
+* **procesamiento:** eliminar matriz (N,K) de distancias_perpendiculares en pares_orillas ([#253](https://github.com/JoseloCelis/ODIN/issues/253)) ([d3ceb86](https://github.com/JoseloCelis/ODIN/commit/d3ceb86a360f16ba399a6f0588f2606fd1441d1e))
+
 ## [0.21.0](https://github.com/JoseloCelis/ODIN/compare/v0.20.0...v0.21.0) (2026-12-23)
 
 
