@@ -250,6 +250,11 @@ def distancias_perpendiculares(
     Calcula `|x·cos(theta) + y·sin(theta) - rho|`, la definición de distancia de
     una recta en coordenadas normales.
 
+    La matriz `(N, K)` puede ser enorme: con 733.393 bordes y K = 2.370 picos
+    (Imag0000.bmp completa) pide 13,9 GB y el kernel mata el proceso (issue
+    #248). Las rutas internas de este módulo no la materializan: usan
+    `_asignar_mas_cercana` y `_distancias_a_candidata`.
+
     Parámetros:
         puntos (numpy.ndarray): Matriz `(N, 2)` con las coordenadas `(x, y)`.
         rhos (numpy.ndarray): `(K,)` rho de cada candidata, en px.
@@ -272,6 +277,129 @@ def distancias_perpendiculares(
     seno = np.sin(thetas)
     proyeccion = puntos[:, 0:1] * coseno[None, :] + puntos[:, 1:2] * seno[None, :]
     return np.abs(proyeccion - rhos[None, :])
+
+
+def _indice_minimo_por_rho_igual(
+    rhos_ord: np.ndarray, orden: np.ndarray
+) -> np.ndarray:
+    """Índice original mínimo de la corrida de rhos iguales de cada posición.
+
+    Con rhos repetidos, `np.argmin` de la matriz completa se queda con el índice
+    original menor entre los empatados (mismo rho implica misma distancia); esta
+    tabla replica ese desempate para la búsqueda binaria de `_asignar_mas_cercana`.
+    """
+    if rhos_ord.size == 0:
+        return np.empty(0, dtype=np.int64)
+    nuevo = np.empty(rhos_ord.size, dtype=bool)
+    nuevo[0] = True
+    nuevo[1:] = rhos_ord[1:] != rhos_ord[:-1]
+    grupo = np.cumsum(nuevo) - 1
+    minimo = np.full(int(grupo[-1]) + 1, rhos_ord.size, dtype=np.int64)
+    np.minimum.at(minimo, grupo, orden)
+    return minimo[grupo]
+
+
+def _distancias_a_candidata(
+    puntos: np.ndarray,
+    rho: float,
+    theta: float,
+    idx: np.ndarray | None = None,
+    proyeccion: np.ndarray | None = None,
+) -> np.ndarray:
+    """`|x·cos(θ) + y·sin(θ) - rho|` para todos los puntos o el subconjunto `idx`.
+
+    Con `proyeccion` dada (theta única) es la misma operación que una columna de
+    `distancias_perpendiculares`, bit a bit; sin ella se proyecta solo lo pedido.
+    """
+    if proyeccion is not None:
+        proyectado = proyeccion if idx is None else proyeccion[idx]
+    else:
+        coseno = np.cos(theta)
+        seno = np.sin(theta)
+        if idx is None:
+            proyectado = puntos[:, 0] * coseno + puntos[:, 1] * seno
+        else:
+            proyectado = puntos[idx, 0] * coseno + puntos[idx, 1] * seno
+    return np.abs(proyectado - rho)
+
+
+def _asignar_mas_cercana(
+    puntos: np.ndarray,
+    rhos: np.ndarray,
+    thetas: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray | None]:
+    """Candidata más cercana de cada punto, sin materializar la matriz (N, K).
+
+    `distancias_perpendiculares` sobre 733.393 bordes y K = 2.370 picos
+    (Imag0000.bmp completa) pide 13,9 GB y el kernel mata el proceso (issue
+    #248). El vecino más cercano no necesita la matriz: con theta única —los
+    picos de `picos_de_rho` comparten theta, que es el caso del pipeline— la
+    distancia es `|proyeccion - rho|` y la candidata más cercana se resuelve con
+    búsqueda binaria sobre rhos ordenados, en O(N log K) y memoria O(N). Con
+    thetas mezclados se hace argmin por bloques de renglones: idéntico al de la
+    matriz completa, con temporal acotado a ~64 MB.
+
+    Retorna:
+        tuple[numpy.ndarray, numpy.ndarray | None]: `mas_cercana` `(N,)` con el
+        índice de la candidata más cercana de cada punto —mismos valores y
+        mismos desempates que `np.argmin` de la matriz completa— y
+        `proyeccion` `(N,)` sobre la normal común cuando todas las candidatas
+        comparten theta (`None` si no, para que cada columna se calcule con su
+        propio theta).
+    """
+    puntos = np.asarray(puntos, dtype=float)
+    if puntos.ndim != 2 or puntos.shape[1] != 2:
+        raise ValueError("pares_orillas:: puntos debe tener forma (N, 2)")
+    rhos = np.asarray(rhos, dtype=float).ravel()
+    thetas = np.asarray(thetas, dtype=float).ravel()
+
+    n = puntos.shape[0]
+    k = rhos.size
+    if n == 0 or k == 0:
+        # Sin puntos o sin candidatas no hay asignación que devolver.
+        return np.empty(0, dtype=np.int64), None
+    mas_cercana = np.empty(n, dtype=np.int64)
+
+    if bool(np.all(thetas == thetas[0])):
+        # Theta única: la distancia a cada candidata es |proyeccion - rho_k| y el
+        # vecino más cercano en 1D se resuelve con búsqueda binaria, sin (N, K).
+        coseno = float(np.cos(thetas[0]))
+        seno = float(np.sin(thetas[0]))
+        proyeccion = puntos[:, 0] * coseno + puntos[:, 1] * seno
+        orden = np.argsort(rhos, kind="stable")
+        rhos_ord = rhos[orden]
+        canonico = _indice_minimo_por_rho_igual(rhos_ord, orden)
+        pos = np.searchsorted(rhos_ord, proyeccion)
+        izq = np.clip(pos - 1, 0, k - 1)
+        der = np.clip(pos, 0, k - 1)
+        d_izq = np.abs(proyeccion - rhos_ord[izq])
+        d_der = np.abs(proyeccion - rhos_ord[der])
+        # Los dos vecinos de la proyección contienen el mínimo (la distancia a
+        # rho ordenado es en V). A igual distancia exacta, np.argmin se queda
+        # con el índice original menor: se replica, y con rhos repetidos decide
+        # la tabla canónica (mismo rho, misma distancia).
+        mejor = np.where(d_izq < d_der, canonico[izq], canonico[der])
+        empate = d_izq == d_der
+        if np.any(empate):
+            mejor = np.where(empate, np.minimum(canonico[izq], canonico[der]), mejor)
+        mas_cercana[:] = mejor
+        return mas_cercana, proyeccion
+
+    # Thetas mezclados: argmin por bloques de renglones, que es exactamente el
+    # argmin de la matriz completa (argmin es por fila) con temporal acotado.
+    bloque = max(1, int(np.ceil(8_388_608 / k)))
+    cosenos = np.cos(thetas)
+    senos = np.sin(thetas)
+    for inicio in range(0, n, bloque):
+        final = min(inicio + bloque, n)
+        proyecciones = (
+            puntos[inicio:final, 0:1] * cosenos[None, :]
+            + puntos[inicio:final, 1:2] * senos[None, :]
+        )
+        mas_cercana[inicio:final] = np.argmin(
+            np.abs(proyecciones - rhos[None, :]), axis=1
+        )
+    return mas_cercana, None
 
 
 def emparejar_orillas(
@@ -401,9 +529,11 @@ def asignar_puntos_a_orillas(
             su distancia perpendicular no supera esa semianchura: así se descarta
             la textura que no sostiene el pico. Si es `None` no se acota.
         distancias (numpy.ndarray | None): Matriz `(N, K)` ya calculada con
-            `distancias_perpendiculares`. Al evaluar muchos pares sobre los
-            mismos puntos conviene calcularla **una vez** y pasarla: recalcularla
-            por par es el costo dominante de la selección de trazo.
+            `distancias_perpendiculares`; si se pasa, se usa tal cual. Si es
+            `None` **no** se materializa la matriz: pedía 13,9 GB con 733.393
+            bordes y K = 2.370 (Imag0000.bmp completa, issue #248); la candidata
+            más cercana y las dos distancias del par se calculan sin matriz,
+            con el mismo resultado bit a bit.
 
     Retorna:
         tuple[numpy.ndarray, numpy.ndarray]: Dos máscaras booleanas de longitud
@@ -414,9 +544,7 @@ def asignar_puntos_a_orillas(
     puntos = np.asarray(puntos, dtype=float)
     rhos = _como_array(rhos, "rhos")
     thetas = _como_array(thetas, "thetas")
-    if distancias is None:
-        distancias = distancias_perpendiculares(puntos, rhos, thetas)
-    else:
+    if distancias is not None:
         distancias = np.asarray(distancias, dtype=float)
         if distancias.shape != (puntos.shape[0], rhos.size):
             raise ValueError(
@@ -431,8 +559,12 @@ def asignar_puntos_a_orillas(
         vacia = np.zeros(0, dtype=bool)
         return vacia, vacia.copy()
 
+    proyeccion: np.ndarray | None = None
     if mas_cercana is None:
-        mas_cercana = np.argmin(distancias, axis=1)
+        if distancias is not None:
+            mas_cercana = np.argmin(distancias, axis=1)
+        else:
+            mas_cercana, proyeccion = _asignar_mas_cercana(puntos, rhos, thetas)
     else:
         mas_cercana = np.asarray(mas_cercana)
         if mas_cercana.shape != (puntos.shape[0],):
@@ -441,8 +573,17 @@ def asignar_puntos_a_orillas(
             )
     en_par = (mas_cercana == indice_a) | (mas_cercana == indice_b)
 
-    distancia_a = distancias[:, indice_a]
-    distancia_b = distancias[:, indice_b]
+    if distancias is not None:
+        distancia_a = distancias[:, indice_a]
+        distancia_b = distancias[:, indice_b]
+    else:
+        # Sin matriz: distancia a cada orilla del par, calculada a demanda.
+        distancia_a = _distancias_a_candidata(
+            puntos, float(rhos[indice_a]), thetas[indice_a], None, proyeccion
+        )
+        distancia_b = _distancias_a_candidata(
+            puntos, float(rhos[indice_b]), thetas[indice_b], None, proyeccion
+        )
     mascara_a = en_par & (distancia_a <= distancia_b)
     mascara_b = en_par & (distancia_b < distancia_a)
 
@@ -510,9 +651,10 @@ def intensidad_interior(
         par (tuple[int, int]): Índices de las dos orillas de la franja.
         semianchuras (numpy.ndarray | None): `(K,)` semianchura de cada pico; si se
             pasa, acota la pertenencia igual que en `asignar_puntos_a_orillas`.
-        distancias (numpy.ndarray | None): Matriz `(N, K)` ya calculada con
-            `distancias_perpendiculares`; al evaluar muchos pares conviene
-            calcularla una vez fuera y pasarla.
+        distancias (numpy.ndarray | None): Matriz `(N, K)` opcional ya calculada
+            con `distancias_perpendiculares`. Si es `None` no se materializa la
+            matriz (con N grande y K picos llega a decenas de GB, issue #248):
+            el resultado es el mismo bit a bit.
 
     Retorna:
         float: Mediana de la intensidad muestreada, o `nan` si el par no tiene
@@ -551,7 +693,7 @@ def _interior_por_grupos(
     thetas: np.ndarray,
     par: tuple[int, int],
     semianchuras: np.ndarray | None,
-    distancias: np.ndarray,
+    proyeccion: np.ndarray | None,
     grupos: list[np.ndarray],
 ) -> float:
     """Igual que `intensidad_interior`, pero sin recorrer los N puntos por par.
@@ -559,14 +701,15 @@ def _interior_por_grupos(
     Usa los índices precalculados de cada candidata (`grupos[k]` = índices de
     los puntos cuya candidata más cercana es `k`): el costo por par es la suma
     de los dos grupos, no N. Con miles de pares sobre 733k puntos (Imag0000.bmp)
-    la diferencia es 469 s contra segundos.
+    la diferencia es 469 s contra segundos. Las distancias a las dos orillas se
+    calculan a demanda con `_distancias_a_candidata`, sin matriz `(N, K)`.
     """
     a, b = int(par[0]), int(par[1])
     idx = np.concatenate([grupos[a], grupos[b]])
     if idx.size == 0:
         return float("nan")
-    da = distancias[idx, a]
-    db = distancias[idx, b]
+    da = _distancias_a_candidata(puntos, float(rhos[a]), thetas[a], idx, proyeccion)
+    db = _distancias_a_candidata(puntos, float(rhos[b]), thetas[b], idx, proyeccion)
     usar_a = da <= db
     usar_b = ~usar_a
     if semianchuras is not None:
@@ -598,15 +741,16 @@ def _desviaciones_de_pares(
 ) -> np.ndarray:
     """Contraste de cada par candidato respecto de la mediana de la escena.
 
-    Calcula una sola vez la matriz de distancias `(N, K)` y los grupos de puntos
-    por orilla, y evalúa todos los pares sobre ella (costo dominante compartido
-    entre la selección de un trazo y la de varios). Devuelve `nan` en los pares
-    que tocan el borde del sensor.
+    Calcula una sola vez la candidata más cercana de cada punto y los grupos de
+    puntos por orilla —sin materializar la matriz de distancias `(N, K)`, que
+    con 733.393 bordes y 2.370 picos (Imag0000.bmp completa) pedía 13,9 GB y
+    mataba el proceso por OOM (issue #248)— y evalúa todos los pares sobre
+    ellos; las distancias a las dos orillas de cada par se calculan a demanda.
+    Devuelve `nan` en los pares que tocan el borde del sensor.
     """
     mediana_escena = float(np.median(np.asarray(imagen, dtype=float)))
     alto, ancho = np.asarray(imagen).shape
-    distancias = distancias_perpendiculares(puntos, rhos, thetas)
-    mas_cercana = np.argmin(distancias, axis=1)
+    mas_cercana, proyeccion = _asignar_mas_cercana(puntos, rhos, thetas)
     orden = np.argsort(mas_cercana, kind="stable")
     mas_cercana_ord = mas_cercana[orden]
     k = rhos.size
@@ -627,7 +771,7 @@ def _desviaciones_de_pares(
             continue
         interior = _interior_por_grupos(
             np.asarray(imagen, dtype=float), puntos, rhos, thetas, par,
-            semianchuras, distancias, grupos,
+            semianchuras, proyeccion, grupos,
         )
         desviaciones[indice] = interior - mediana_escena
     return desviaciones
@@ -686,10 +830,11 @@ def seleccionar_trazo_por_intensidad(
     if not candidatos:
         return None
 
-    # La matriz de distancias (N, K) y el argmin por punto son el costo
-    # dominante: se calculan una vez para todos los pares (antes: 270 pares ×
-    # 10,5 M celdas en Imag0000.bmp = 469 s; ahora: un solo cálculo). Los grupos
-    # por candidata bajan además el costo por par de O(N) a O(puntos del par).
+    # La candidata más cercana de cada punto y los grupos por candidata se
+    # calculan una vez para todos los pares y sin materializar la matriz de
+    # distancias (N, K): con 733.393 bordes y 2.370 picos (Imag0000.bmp
+    # completa) la matriz pedía 13,9 GB y mataba el proceso (issue #248). Los
+    # grupos bajan además el costo por par de O(N) a O(puntos del par).
     desviaciones = _desviaciones_de_pares(
         imagen, puntos, rhos, thetas, candidatos, semianchuras
     )
@@ -855,9 +1000,8 @@ def mejor_direccion_trazo(
         )
         if par is None:
             continue
-        distancias = distancias_perpendiculares(puntos, rhos_p, thetas_p)
         interior = intensidad_interior(
-            imagen, puntos, rhos_p, thetas_p, par, semianchuras, distancias
+            imagen, puntos, rhos_p, thetas_p, par, semianchuras
         )
         contraste = abs(interior - mediana)
         if mejor is None or contraste > mejor[-1]:
@@ -906,11 +1050,10 @@ def mejor_direccion_trazos(
         )
         if not elegidos:
             continue
-        distancias = distancias_perpendiculares(puntos, rhos_p, thetas_p)
         contraste = max(
             abs(
                 intensidad_interior(
-                    imagen, puntos, rhos_p, thetas_p, par, semianchuras, distancias
+                    imagen, puntos, rhos_p, thetas_p, par, semianchuras
                 )
                 - mediana
             )
