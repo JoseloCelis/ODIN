@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "🐍 Debug GPU (Híbrido Automatico)",
+      "name": "🐍 Debug GPU (Híbrido Automático)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/src/main.py",
@@ -12,14 +12,14 @@
       "env": {
         "PYTHONPATH": "${workspaceFolder}/src",
         "GTK_A11Y": "none",
+        "LD_LIBRARY_PATH": "/usr/lib/wsl/lib",
         "DISPLAY": "${env:DISPLAY}",
         "WAYLAND_DISPLAY": "${env:WAYLAND_DISPLAY}",
-        "XDG_RUNTIME_DIR": "/mnt/wslg/runtime-dir",
-        "GSK_RENDERER": "vulkan"
+        "XDG_RUNTIME_DIR": "/mnt/wslg/runtime-dir"
       }
     },
     {
-      "name": "🐍 Debug CPU Cairo (Híbrido Automatico)",
+      "name": "🐍 Debug CPU Cairo (Híbrido Automático)",
       "type": "debugpy",
       "request": "launch",
       "program": "${workspaceFolder}/src/main.py",
