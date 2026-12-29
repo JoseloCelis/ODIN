@@ -4,6 +4,12 @@ Contiene toda la lógica de la interfaz de usuario (GTK 4 / Libadwaita).
 Sin algoritmos de procesamiento ni convoluciones.
 """
 
+from odin.bootstrap import configurar_renderizador_wsl
+
+# Debe ejecutarse antes de importar GTK para que WSL2/Docker con /dev/dxg
+# seleccione GL sobre D3D12 en lugar de Vulkan.
+configurar_renderizador_wsl()
+
 import gi
 
 from typing import Any, ClassVar

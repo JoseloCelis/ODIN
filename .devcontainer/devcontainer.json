@@ -10,9 +10,12 @@
     "WAYLAND_DISPLAY": "${localEnv:WAYLAND_DISPLAY}",
     "XDG_RUNTIME_DIR": "${localEnv:XDG_RUNTIME_DIR}",
     "PULSE_SERVER": "${localEnv:PULSE_SERVER}",
-    // Grafica NVIDIA  "LD_LIBRARY_PATH": "/usr/lib/wsl/lib",
+    // Requerido en WSL2 (AMD/NVIDIA) antes de iniciar Python para que ld.so encuentre libd3d12.so.
+    // Inofensivo en Linux Mint si la ruta no existe.
+    "LD_LIBRARY_PATH": "/usr/lib/wsl/lib",
     "GDK_BACKEND": "wayland,x11",
-    "GTK_THEME": "Adwaita:dark",
+    "XCURSOR_THEME": "Adwaita",
+    "XCURSOR_SIZE": "24",
     "GTK_A11Y": "none",
     "GTK_USE_PORTAL": "0",
     "GIO_USE_PORTALS": "0",
@@ -31,7 +34,10 @@
 
     // Compatibilidad WSL2 / WSLg (Se ignoran de forma segura en Mint)
     "-v", "/usr/lib/wsl:/usr/lib/wsl:ro",
-    "-v", "/mnt/wslg:/mnt/wslg:rw"
+    "-v", "/mnt/wslg:/mnt/wslg:rw",
+    // Requerido en WSL2 para aceleración GPU (AMD/NVIDIA vía D3D12).
+    // En Linux Mint nativo comentar --device=/dev/dxg y usar --device=/dev/dri.
+    "--device=/dev/dxg"
     //"--gpus", "all"
   ],
   "mounts": [
@@ -50,8 +56,8 @@
         "PKief.material-icon-theme"
       ],
       "settings": {
-        "python.defaultInterpreterPath": "/usr/local/bin/python",
-        "python.interpreterPath": "/usr/local/bin/python",
+        "python.defaultInterpreterPath": "/usr/bin/python3",
+        "python.interpreterPath": "/usr/bin/python3",
         "python.analysis.useLibraryCodeForTypes": true,
         "python.analysis.typeCheckingMode": "basic"
       }

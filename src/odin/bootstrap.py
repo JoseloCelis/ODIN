@@ -52,6 +52,48 @@ DESTINO_CONSOLA = "consola"
 DESTINO_ARCHIVO = "archivo"
 
 
+def configurar_renderizador_wsl(
+    entorno: dict[str, str] | None = None,
+    ruta_dxg: Path = Path("/dev/dxg"),
+    ruta_lib_wsl: Path = Path("/usr/lib/wsl/lib"),
+    ruta_runtime_wslg: Path = Path("/mnt/wslg/runtime-dir"),
+) -> dict[str, str]:
+    """Configura GL sobre D3D12 en WSL2/Docker con `/dev/dxg` si no hay renderer fijado.
+
+    En Linux nativo (sin `/dev/dxg`) o cuando el usuario ya fijó `GSK_RENDERER`
+    (p. ej. perfil CPU Cairo), no modifica el entorno. Devuelve las variables
+    asignadas para facilitar pruebas e inspección.
+    """
+    env = os.environ if entorno is None else entorno
+    asignadas: dict[str, str] = {}
+    if env.get("GSK_RENDERER"):
+        return asignadas
+    if not ruta_dxg.exists():
+        return asignadas
+
+    env["GSK_RENDERER"] = "gl"
+    asignadas["GSK_RENDERER"] = "gl"
+    if not env.get("GALLIUM_DRIVER"):
+        env["GALLIUM_DRIVER"] = "d3d12"
+        asignadas["GALLIUM_DRIVER"] = "d3d12"
+    if ruta_lib_wsl.is_dir():
+        actual = env.get("LD_LIBRARY_PATH", "")
+        rutas = [r for r in actual.split(":") if r]
+        if str(ruta_lib_wsl) not in rutas:
+            nuevo = f"{ruta_lib_wsl}:{actual}" if actual else str(ruta_lib_wsl)
+            env["LD_LIBRARY_PATH"] = nuevo
+            asignadas["LD_LIBRARY_PATH"] = nuevo
+    # En Docker bajo WSLg el socket Wayland vive en /mnt/wslg/runtime-dir.
+    if ruta_runtime_wslg.is_dir():
+        wayland = env.get("WAYLAND_DISPLAY", "wayland-0")
+        runtime_actual = env.get("XDG_RUNTIME_DIR", "")
+        socket_actual = Path(runtime_actual) / wayland if runtime_actual else None
+        if socket_actual is None or not socket_actual.exists():
+            env["XDG_RUNTIME_DIR"] = str(ruta_runtime_wslg)
+            asignadas["XDG_RUNTIME_DIR"] = str(ruta_runtime_wslg)
+    return asignadas
+
+
 def _ruta_archivo_registro(archivo: str | Path | None) -> Path | None:
     """Ruta del archivo de registro, o None si el archivo está desactivado."""
     if archivo is not None:
